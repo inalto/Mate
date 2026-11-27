@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../model/constants";
 import type { Point } from "../../model/types";
-import { createInkSnap, dwellSlopFor, inkSnapAllowed, snapShapeElement } from "../inkSnap";
+import { sampleBezierPath } from "../../shapes/bezierPath";
+import type { RecognizedShape } from "../../shapes/recognize";
+import { adjustSnapped, createInkSnap, dwellSlopFor, inkSnapAllowed, snapShapeElement } from "../inkSnap";
 
 const rectPath = (): Point[] => {
   const corners: Array<[number, number]> = [[60, 0], [120, 0], [120, 80], [0, 80], [0, 0], [56, 0]];
@@ -145,6 +147,23 @@ describe("ink snap state machine", () => {
     );
     expect(el).toMatchObject({ id: "s1", type: "shape", shapeType: "rectangle", color: "#1565C0", width: 4.11, fillColor: "transparent", boxWidth: 120, boxHeight: 80 });
     expect(el.content).toMatchObject({ rotation: 0.1 });
+  });
+
+  it("a_two_segment_curve_keeps_its_segments_when_resized_and_committed", () => {
+    const controls = [{ x: 0, y: 0 }, { x: 40, y: 90 }, { x: 120, y: -60 }, { x: 200, y: 20 }, { x: 280, y: 100 }, { x: 300, y: 220 }, { x: 420, y: 180 }];
+    const curve = sampleBezierPath(controls);
+    const end = curve[curve.length - 1];
+    const snapped: RecognizedShape = { type: "line", score: 0.9, rect: { x: 0, y: 0, width: end.x, height: end.y }, rotation: 0, curve, segments: 2 };
+    const resized = adjustSnapped(snapped, end, { x: end.x + 60, y: end.y + 40 }, 1);
+    expect(resized).not.toBe(snapped);
+    expect(resized.segments).toBe(2);
+    const el = snapShapeElement(resized, { color: "#1565C0", width: 2 }, "pg", "c1", "now");
+    expect(el.type).toBe("stroke");
+    expect(el.content).toEqual({ curve: true, segments: 2 });
+    expect(el.points).toHaveLength(95);
+    // A one-segment curve stays without the field.
+    const one = snapShapeElement({ ...snapped, curve: sampleBezierPath(controls.slice(0, 4)), segments: undefined }, { color: "#1565C0", width: 2 }, "pg", "c2", "now");
+    expect(one.content).toEqual({ curve: true });
   });
 });
 

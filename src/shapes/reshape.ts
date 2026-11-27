@@ -1,17 +1,21 @@
 // Reshaping by handles (pure). A closed polygon has a handle on each corner (a moved corner makes
 // the outline free-form: `content.vertices`); a circle or ellipse has four, on the ends of its two
-// axes (a stretched circle becomes an ellipse); a curve snapped from ink has three: its two ends
-// and its middle. Each handle knows where it is and what the element becomes when it is dragged
+// axes (a stretched circle becomes an ellipse); a curve snapped from ink (one or two cubic Bézier
+// segments, see bezierPath) has an anchor on each end and on the joint, and a tangent handle for each
+// inner control point. Each handle knows where it is and what the element becomes when it is dragged
 // to a point. Lines and arrows keep their own end handles (toolInteractions).
 import type { Vec2 } from "../canvas/camera";
 import { contentOf, type ShapeContent } from "../model/content";
 import { isCover } from "../covers/cover";
-import type { Element, Point } from "../model/types";
+import type { Element } from "../model/types";
+import { controlsOfPoints, pointsPerSegment, sampleBezierPath, type CurveSegments } from "./bezierPath";
 import { isPolygonType, shapeElementOutline, shapeRectOf, type ShapeRect } from "./geometry";
 
 export interface ReshapeHandle {
   /** Where the handle is (world). */
   at: Vec2;
+  /** A tangent handle: the anchor it hangs from (a thin line is drawn between them). */
+  stem?: Vec2;
   /** The element with this handle dragged to world point `p`. */
   apply(p: Vec2): Element;
 }
@@ -32,7 +36,7 @@ const boxOf = (el: Element): ShapeRect => {
 const centreOf = (r: ShapeRect): Vec2 => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 const rotationOf = (el: Element): number => contentOf<ShapeContent & { rotation: number }>(el).rotation ?? 0;
 
-/** An ink stroke that ink-to-shape turned into a smooth curve (it keeps three handles). */
+/** An ink stroke that ink-to-shape turned into a smooth curve (it keeps its anchor and tangent handles). */
 export const isCurveStroke = (el: Element | undefined): boolean =>
   !!el && el.type === "stroke" && contentOf<{ curve: boolean }>(el).curve === true && el.points.length >= 3;
 
@@ -113,62 +117,61 @@ function roundHandles(el: Element): ReshapeHandle[] {
   }));
 }
 
-/** Index of the point halfway along the stroke (by length). */
-function middleIndex(pts: readonly Point[]): number {
-  let total = 0;
-  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-  let run = 0;
-  for (let i = 1; i < pts.length; i++) {
-    run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-    if (run >= total / 2) return i;
-  }
-  return Math.floor(pts.length / 2);
+/** 2 for a stored two-segment curve (`content.segments` is 2 and the point count fits), else 1. */
+export function curveSegmentsOf(el: Element): CurveSegments {
+  return contentOf<{ segments?: number }>(el).segments === 2 && pointsPerSegment(el.points.length, 2) !== null ? 2 : 1;
 }
 
+const add = (a: Vec2, d: Vec2): Vec2 => ({ x: a.x + d.x, y: a.y + d.y });
+
+/**
+ * The handles of a curve, one per control point in order: anchors (the ends and the joint of two
+ * segments) and, for each inner control point, a tangent handle with `stem` set to its anchor. The
+ * control points are recovered from the stored points; a drag changes them and the curve is sampled
+ * again with the same number of points.
+ */
 function curveHandles(el: Element): ReshapeHandle[] {
-  const pts = el.points;
-  const first = pts[0];
-  const last = pts[pts.length - 1];
-  const mid = pts[middleIndex(pts)];
-  /** An end dragged to `p`: the whole curve turns and grows about the other end, keeping its form. */
-  const end =
-    (moved: Point, fixed: Point) =>
-    (p: Vec2): Element => {
-      const ox = moved.x - fixed.x;
-      const oy = moved.y - fixed.y;
-      const len = Math.hypot(ox, oy);
-      if (len < 1e-6) return el;
-      const k = Math.hypot(p.x - fixed.x, p.y - fixed.y) / len;
-      const rad = Math.atan2(p.y - fixed.y, p.x - fixed.x) - Math.atan2(oy, ox);
-      const cos = Math.cos(rad) * k;
-      const sin = Math.sin(rad) * k;
+  const segments = curveSegmentsOf(el);
+  const controls = controlsOfPoints(el.points, segments);
+  const per = pointsPerSegment(el.points.length, segments);
+  if (!controls || per === null) return [];
+  const isAnchor = (k: number): boolean => k % 3 === 0;
+  /** The anchor a tangent handle hangs from (the nearer one; at the joint, its own side). */
+  const stemOf = (k: number): number => (k % 3 === 1 ? k - 1 : k + 1);
+  const build = (next: readonly Vec2[]): Element => ({
+    ...el,
+    points: sampleBezierPath(next, per).map((q, i) => ({ x: q.x, y: q.y, pressure: 0.5, timestamp: i })),
+  });
+  return controls.map((c, k) => {
+    if (isAnchor(k)) {
       return {
-        ...el,
-        points: pts.map((q) => {
-          const x = q.x - fixed.x;
-          const y = q.y - fixed.y;
-          return { ...q, x: fixed.x + x * cos - y * sin, y: fixed.y + x * sin + y * cos };
-        }),
+        at: { x: c.x, y: c.y },
+        apply(p: Vec2): Element {
+          const d = { x: p.x - c.x, y: p.y - c.y };
+          // The anchor carries the tangent handles on either side of it.
+          return build(controls.map((q, j) => (Math.abs(j - k) <= 1 ? add(q, d) : q)));
+        },
       };
-    };
-  /** The middle dragged to `p`: the curve becomes the arc through the two ends and `p`. */
-  const bend = (p: Vec2): Element => {
-    const cx = 2 * p.x - (first.x + last.x) / 2;
-    const cy = 2 * p.y - (first.y + last.y) / 2;
-    const n = Math.max(25, pts.length | 1); // odd: the middle sample is the handle itself
-    const out: Point[] = [];
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      const u = 1 - t;
-      out.push({ x: u * u * first.x + 2 * u * t * cx + t * t * last.x, y: u * u * first.y + 2 * u * t * cy + t * t * last.y, pressure: 0.5, timestamp: i });
     }
-    return { ...el, points: out };
-  };
-  return [
-    { at: { x: first.x, y: first.y }, apply: end(first, last) },
-    { at: { x: mid.x, y: mid.y }, apply: bend },
-    { at: { x: last.x, y: last.y }, apply: end(last, first) },
-  ];
+    const stem = controls[stemOf(k)];
+    return {
+      at: { x: c.x, y: c.y },
+      stem: { x: stem.x, y: stem.y },
+      apply(p: Vec2): Element {
+        const next = controls.map((q) => ({ x: q.x, y: q.y }));
+        next[k] = { x: p.x, y: p.y };
+        // At the joint the opposite handle turns to stay in line, keeping its length.
+        if (segments === 2 && (k === 2 || k === 4)) {
+          const o = k === 2 ? 4 : 2;
+          const joint = controls[3];
+          const len = Math.hypot(controls[o].x - joint.x, controls[o].y - joint.y);
+          const dist = Math.hypot(joint.x - p.x, joint.y - p.y);
+          if (dist > 1e-9) next[o] = { x: joint.x + ((joint.x - p.x) / dist) * len, y: joint.y + ((joint.y - p.y) / dist) * len };
+        }
+        return build(next);
+      },
+    };
+  });
 }
 
 /** The reshape handles of `el` ([] when it has none: lines, arrows, plain ink, boxed elements, box covers). */

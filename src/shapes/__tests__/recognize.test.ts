@@ -160,4 +160,42 @@ describe("curve recognition", () => {
     });
     expect(recognizeShape(small)).toBeNull();
   });
+  const wobbly = (xy: Array<{ x: number; y: number }>) => xy.map((p, i) => pt(p.x + Math.sin(i * 1.7) * 0.8, p.y + Math.cos(i * 2.3) * 0.8));
+  it("an_s_stroke_becomes_a_curve", () => {
+    const s = wobbly(Array.from({ length: 100 }, (_, i) => pt(3 * i, 60 * Math.sin(((3 * i) / 300) * 2 * Math.PI))));
+    const r = recognizeShape(s);
+    expect(r?.curve).toBeDefined();
+    expect(r!.curve).toHaveLength(48);
+    expect(r!.segments).toBeUndefined();
+  });
+  it("a_lopsided_s_becomes_a_two_segment_curve", () => {
+    // A tight 150° bend of radius 40, then a wide 100° bend of radius 220 the other way.
+    const bends: Array<[number, number]> = [[40, (150 * Math.PI) / 180], [220, (-100 * Math.PI) / 180]];
+    const total = bends.reduce((sum, [radius, turn]) => sum + radius * Math.abs(turn), 0);
+    const xy = [pt(0, 0)];
+    let heading = 0;
+    for (let i = 1; i < 120; i++) {
+      let left = total / 119;
+      let { x, y } = xy[xy.length - 1];
+      while (left > 1e-9) {
+        const walked = ((i - 1) * total) / 119 + (total / 119 - left);
+        const [radius, turn] = walked < bends[0][0] * Math.abs(bends[0][1]) ? bends[0] : bends[1];
+        const ds = Math.min(left, 0.25);
+        heading += ((Math.sign(turn) / radius) * ds) / 2;
+        x += ds * Math.cos(heading);
+        y += ds * Math.sin(heading);
+        heading += ((Math.sign(turn) / radius) * ds) / 2;
+        left -= ds;
+      }
+      xy.push(pt(x, y));
+    }
+    const r = recognizeShape(wobbly(xy));
+    expect(r?.curve).toBeDefined();
+    expect(r!.segments).toBe(2);
+    expect(r!.curve).toHaveLength(95);
+  });
+  it("an_l_stroke_is_not_a_curve", () => {
+    const l = wobbly([...Array.from({ length: 50 }, (_, i) => pt(i * 3, 0)), ...Array.from({ length: 51 }, (_, i) => pt(150, i * 3))]);
+    expect(recognizeShape(l)?.curve).toBeUndefined();
+  });
 });

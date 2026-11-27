@@ -12,8 +12,8 @@
 // release in empty space adds a free-ended connector and opens the popover there), frame tool (drag
 // a frame, then back to the cursor; a frame is hit only on its border band or title, a double-click
 // on its title opens the rename popover), reshape handles of a lone selected shape or snapped curve
-// (a polygon's corners, a circle's or ellipse's four axis ends, a curve's ends and middle; its bounds
-// corners then scale it keeping its form), and shape editing straight from the drawing tools (the
+// (a polygon's corners, a circle's or ellipse's four axis ends, a curve's anchors and tangent handles;
+// its bounds corners then scale it keeping its form), and shape editing straight from the drawing tools (the
 // shape tool, or ink with perfect shapes on: a tap on a shape selects it, its handles then work
 // without the cursor tool), tap-to-seek on a note while a recording replay is open. Geometry is pure; `createToolController` wires it
 // to the editor store and draws on the interaction (live) layer.
@@ -30,7 +30,7 @@ import { mindmapHit } from "../mindmap/hit";
 import { coverBoxElement, isCover } from "../covers/cover";
 import { isClosedShape, normalizeShape, shapeElement, shapeFromDrag, shapeHit, shapeStyleOf } from "../shapes/geometry";
 import { snapLineEnd } from "../shapes/lineSnap";
-import { isCurveStroke, reshapeHandles } from "../shapes/reshape";
+import { isCurveStroke, reshapeHandles, type ReshapeHandle } from "../shapes/reshape";
 import { polylineTouches } from "../tools/eraser";
 import { lassoMode, lassoSelect, pointInPolygon, rotateElements, scaleElements, selectionBounds, translateElements } from "../tools/lasso";
 import { autoCompletable } from "../tools/autoComplete";
@@ -153,7 +153,7 @@ export function selectionHandles(sel: readonly Element[], z: number, at: HandleC
   }
   const transformable = !unlocked.some((e) => e.type === "mindmap");
   const one = lone && isShapeLike(lone) ? lone : null;
-  const padPx = one && one.type === "shape" && reshapeHandles(one).length > 0 ? SHAPE_PAD_PX : 0;
+  const padPx = one && reshapeHandles(one).length > 0 ? SHAPE_PAD_PX : 0;
   const drawing = at.tool === "shape" || (isInkTool(at.tool) && at.autoShapes);
   const move = !arrows && (selecting || (drawing && !!one));
   const small = isSmallBox(b.width * z + 2 * padPx, b.height * z + 2 * padPx);
@@ -977,7 +977,7 @@ export function createToolController(deps: ToolDeps) {
 
   /** How far the selection box stands off a lone shape with corner / axis handles (world units). */
   const padFor = (el: Element | null | undefined): number =>
-    el && el.type === "shape" && !isLocked(el) && reshapeHandles(el).length > 0 ? SHAPE_PAD_PX / st().camera.z : 0;
+    el && !isLocked(el) && reshapeHandles(el).length > 0 ? SHAPE_PAD_PX / st().camera.z : 0;
 
   /** Pointer-down on a reshape handle of the lone selected shape or curve: that handle follows the pointer. */
   const startReshape = (p: Vec2): boolean => {
@@ -1172,7 +1172,7 @@ export function createToolController(deps: ToolDeps) {
     } else if ((tool === "cursor" || tool === "lasso") && startLineEnd(p)) {
       // A lone line's or arrow's end handle: that end follows the pointer.
     } else if ((tool === "cursor" || tool === "lasso") && startReshape(p)) {
-      // A lone shape's corner or axis handle, a snapped curve's end or middle: it follows the pointer.
+      // A lone shape's corner or axis handle, a snapped curve's anchor or tangent handle: it follows the pointer.
     } else if ((tool === "cursor" || tool === "lasso") && startMoveHandle(p, tool)) {
       // The selection's move handle (below it, or beside a small one): a move, as from inside it.
     } else if ((tool === "cursor" || tool === "lasso") && tapEdit(p, tool)) {
@@ -1619,7 +1619,10 @@ export function createToolController(deps: ToolDeps) {
         } else drawSelectionBounds(ctx, hb, c, { handles: transformable, rotate: rotatable, locks });
         if (one) {
           const handles = reshapeHandles(one);
-          if (handles.length > 0) drawRoundHandles(ctx, handles.map((h) => h.at), c);
+          if (handles.length > 0) {
+            if (isCurveStroke(one)) drawCurveHandles(ctx, handles, c);
+            else drawRoundHandles(ctx, handles.map((h) => h.at), c);
+          }
         }
         // The move handle (cursor and lasso; with a drawing tool, a press inside a shape draws, so it moves by this).
         const mh = selectionHandles(sel, c.z, { tool: s.tempTool ?? s.tool, autoShapes: s.autoShapes, editingId: s.editingId });
@@ -1828,6 +1831,42 @@ export function drawRoundHandles(ctx: CanvasRenderingContext2D, pts: readonly Ve
     const q = worldToScreen(c, pt);
     ctx.beginPath();
     ctx.arc(q.x, q.y, ENDPOINT_HANDLE_PX + 1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * The handles of a selected curve: a thin line from each tangent handle to its anchor (drawn first),
+ * anchors as round handles, tangent handles as smaller filled dots with a white ring.
+ */
+export function drawCurveHandles(ctx: CanvasRenderingContext2D, handles: readonly ReshapeHandle[], c: Camera): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = ACCENT;
+  for (const h of handles) {
+    if (!h.stem) continue;
+    const a = worldToScreen(c, h.stem);
+    const b = worldToScreen(c, h.at);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+  drawRoundHandles(ctx, handles.filter((h) => !h.stem).map((h) => h.at), c);
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = ACCENT;
+  for (const h of handles) {
+    if (!h.stem) continue;
+    const q = worldToScreen(c, h.at);
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, ENDPOINT_HANDLE_PX - 1, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
