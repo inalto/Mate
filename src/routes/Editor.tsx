@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router";
 import i18n from "../i18n";
 import { closeThisWindow, isPageWindow, setThisWindowTitle } from "../ipc/windows";
 import CanvasView from "../canvas/CanvasView";
+import { PageTurnOverlay, PanePage } from "../canvas/PageTurnOverlay";
 import PageSettingsDialog from "../components/PageSettingsDialog";
 import SelectionBar from "../components/SelectionBar";
 import Sidebar from "../components/Sidebar";
@@ -33,6 +34,7 @@ import { runForPane, runOf } from "../covers/panes";
 import { takeRun } from "../covers/pendingRun";
 import StudyBar from "../covers/StudyBar";
 import RulerLayer from "../ruler/RulerLayer";
+import OriginLabels from "../overlay/OriginLabels";
 
 const closePaperPicker = () => useChromeStore.getState().setPaperPickerOpen(false);
 
@@ -183,21 +185,26 @@ export default function Editor() {
           <div className={tab.panes.length === 2 ? "panes split" : "panes"}>
             {tab.panes.map((pane, i) => (
               <div
-                key={`${i}:${pane.pageId}`}
+                key={i}
                 className={tab.focusedPaneIndex === i && tab.panes.length === 2 ? "pane focused" : "pane"}
                 onPointerDownCapture={() => {
                   if (tab.focusedPaneIndex !== i) useTabsStore.getState().focusPane(tab.id, i as PaneIndex);
                 }}
               >
+                {/* Rebuilt for each page; it slides as one when the page turns. */}
+                <PanePage key={pane.pageId} store={editorForPane(i as PaneIndex)}>
                 <CanvasView pageId={pane.pageId} store={editorForPane(i as PaneIndex)} />
                 {/* Live tutor (checks only with AI consent and a key); renders nothing. */}
                 <TutorController store={editorForPane(i as PaneIndex)} pane={i as PaneIndex} />
                 <PaneOverlay store={editorForPane(i as PaneIndex)} />
+                <OriginLabels store={editorForPane(i as PaneIndex)} />
                 {/* The ruler: above the page's DOM overlays, below the bottom bars. */}
                 <RulerLayer store={editorForPane(i as PaneIndex)} />
                 <PresentationBar store={editorForPane(i as PaneIndex)} />
                 <ReplayBar store={editorForPane(i as PaneIndex)} replay={replayForPane(i as PaneIndex)} />
                 <StudyBar store={editorForPane(i as PaneIndex)} run={runForPane(i as PaneIndex)} />
+                </PanePage>
+                <PageTurnOverlay store={editorForPane(i as PaneIndex)} />
               </div>
             ))}
           </div>

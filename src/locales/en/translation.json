@@ -235,6 +235,11 @@
       "doubleTapZoom": "Double-tap with a finger to zoom in",
       "twoFingerUndo": "Double-tap with two fingers to undo",
       "centerPage": "Keep the page centred horizontally",
+      "pageTurn": {
+        "label": "Page turn",
+        "swipe": "Sideways swipe",
+        "scroll": "Vertical scrolling"
+      },
       "mouseWheel": {
         "label": "Mouse wheel",
         "pan": "Pans the page",
@@ -730,6 +735,16 @@
     "reset": "Reset to default",
     "resetConfirm": "Put the toolbar back to its default layout?",
     "rowEmpty": "Nothing here yet",
+    "presets": {
+      "label": "Presets",
+      "saveAs": "Save as preset…",
+      "name": "Preset name",
+      "save": "Save",
+      "rename": "Rename",
+      "delete": "Delete",
+      "update": "Update with the current toolbar",
+      "empty": "No presets yet. Arrange the toolbar, then save it as a preset."
+    },
     "straightLines": "Straight lines",
     "autoShapes": "Perfect shapes",
     "ruler": "Ruler",
@@ -910,7 +925,33 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
-    "recall": "Recall"
+    "recall": "Recall",
+    "importFolder": "Import folder…",
+    "select": {
+      "start": "Select",
+      "done": "Done",
+      "all": "Select all",
+      "bar": "Selection",
+      "count_one": "{{count}} selected",
+      "count_other": "{{count}} selected",
+      "moveTitle_one": "Move {{count}} item to…",
+      "moveTitle_other": "Move {{count}} items to…",
+      "export": "Export…",
+      "deleteTitle": "Move to the trash?",
+      "deleteConfirm": "Move to trash",
+      "deleteBooks_one": "{{count}} book",
+      "deleteBooks_other": "{{count}} books",
+      "deleteFolders_one": "{{count}} folder",
+      "deleteFolders_other": "{{count}} folders",
+      "deleteBody_one": "{{what}} will move to the trash. You can restore it from Trash.",
+      "deleteBody_other": "{{what}} will move to the trash. You can restore them from Trash.",
+      "deleteFolderNote": "The books inside the selected folders are deleted too.",
+      "exportTitle": "Export finished",
+      "exported_one": "{{count}} book exported to {{dir}}.",
+      "exported_other": "{{count}} books exported to {{dir}}.",
+      "exportFailed": "Not exported:",
+      "toggle": "Select {{title}}"
+    }
   },
   "export": {
     "failed": "Export failed: {{message}}",
@@ -980,6 +1021,7 @@
     "moveHandle": "Move",
     "sendTo": "Send to another page",
     "goToOrigin": "Go to origin",
+    "goToOriginNamed": "Go to origin: {{page}}",
     "originGone": "The origin of this item no longer exists",
     "arrange": "Arrange ▸",
     "align": "Align ▸",
@@ -1606,7 +1648,20 @@
     "noPages": "This PDF has no pages.",
     "imported": "Imported",
     "tooLarge": "PDF is larger than 50 MiB.",
-    "importFailed": "Could not import that PDF."
+    "importFailed": "Could not import that PDF.",
+    "batch": {
+      "title": "Importing PDFs",
+      "progress": "{{done}} of {{total}}",
+      "cancelling": "Stopping after this file…",
+      "done": "Import finished",
+      "created_one": "{{count}} book created.",
+      "created_other": "{{count}} books created.",
+      "failed": "Not imported",
+      "notStarted_one": "{{count}} file was not imported because you cancelled.",
+      "notStarted_other": "{{count}} files were not imported because you cancelled.",
+      "emptyFolder": "There are no PDFs in that folder.",
+      "scanning": "Looking for PDFs…"
+    }
   },
   "table": {
     "label": "Table",

@@ -238,6 +238,11 @@
       "doubleTapZoom": "Doble toque con el dedo para ampliar",
       "twoFingerUndo": "Doble toque con dos dedos para deshacer",
       "centerPage": "Mantener la página centrada horizontalmente",
+      "pageTurn": {
+        "label": "Cambio de página",
+        "swipe": "Deslizar hacia un lado",
+        "scroll": "Desplazamiento vertical"
+      },
       "mouseWheel": {
         "label": "Rueda del ratón",
         "pan": "Desplaza la página",
@@ -733,6 +738,16 @@
     "reset": "Restablecer valores predeterminados",
     "resetConfirm": "¿Devolver la barra de herramientas a su diseño predeterminado?",
     "rowEmpty": "Aún no hay nada aquí",
+    "presets": {
+      "label": "Preajustes",
+      "saveAs": "Guardar como preajuste…",
+      "name": "Nombre del preajuste",
+      "save": "Guardar",
+      "rename": "Renombrar",
+      "delete": "Eliminar",
+      "update": "Actualizar con la barra actual",
+      "empty": "Aún no hay preajustes. Organiza la barra y guárdala como preajuste."
+    },
     "straightLines": "Líneas rectas",
     "autoShapes": "Formas perfectas",
     "ruler": "Regla",
@@ -913,7 +928,33 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
-    "recall": "Repaso"
+    "recall": "Repaso",
+    "importFolder": "Importar carpeta…",
+    "select": {
+      "start": "Seleccionar",
+      "done": "Listo",
+      "all": "Seleccionar todo",
+      "bar": "Selección",
+      "count_one": "{{count}} seleccionado",
+      "count_other": "{{count}} seleccionados",
+      "moveTitle_one": "Mover {{count}} elemento a…",
+      "moveTitle_other": "Mover {{count}} elementos a…",
+      "export": "Exportar…",
+      "deleteTitle": "¿Mover a la papelera?",
+      "deleteConfirm": "Mover a la papelera",
+      "deleteBooks_one": "{{count}} cuaderno",
+      "deleteBooks_other": "{{count}} cuadernos",
+      "deleteFolders_one": "{{count}} carpeta",
+      "deleteFolders_other": "{{count}} carpetas",
+      "deleteBody_one": "{{what}} irá a la papelera. Puedes restaurarlo desde la Papelera.",
+      "deleteBody_other": "{{what}} irán a la papelera. Puedes restaurarlos desde la Papelera.",
+      "deleteFolderNote": "También se eliminan los cuadernos que hay dentro de las carpetas seleccionadas.",
+      "exportTitle": "Exportación terminada",
+      "exported_one": "{{count}} cuaderno exportado a {{dir}}.",
+      "exported_other": "{{count}} cuadernos exportados a {{dir}}.",
+      "exportFailed": "No exportados:",
+      "toggle": "Seleccionar {{title}}"
+    }
   },
   "export": {
     "failed": "La exportación falló: {{message}}",
@@ -983,6 +1024,7 @@
     "moveHandle": "Mover",
     "sendTo": "Enviar a otra página",
     "goToOrigin": "Ir al origen",
+    "goToOriginNamed": "Ir al origen: {{page}}",
     "originGone": "El origen de este elemento ya no existe",
     "arrange": "Organizar ▸",
     "align": "Alinear ▸",
@@ -1609,7 +1651,20 @@
     "noPages": "Este PDF no tiene páginas.",
     "imported": "Importado",
     "tooLarge": "El PDF es mayor de 50 MiB.",
-    "importFailed": "No se pudo importar ese PDF."
+    "importFailed": "No se pudo importar ese PDF.",
+    "batch": {
+      "title": "Importando PDF",
+      "progress": "{{done}} de {{total}}",
+      "cancelling": "Se detendrá después de este archivo…",
+      "done": "Importación terminada",
+      "created_one": "{{count}} cuaderno creado.",
+      "created_other": "{{count}} cuadernos creados.",
+      "failed": "No importados",
+      "notStarted_one": "{{count}} archivo no se importó porque cancelaste.",
+      "notStarted_other": "{{count}} archivos no se importaron porque cancelaste.",
+      "emptyFolder": "No hay ningún PDF en esa carpeta.",
+      "scanning": "Buscando PDF…"
+    }
   },
   "table": {
     "label": "Tabla",

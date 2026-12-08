@@ -9,6 +9,7 @@ import { isImportPath } from "../ipc/import";
 import { useImportStore } from "../stores/importStore";
 import CommandPalette from "./CommandPalette";
 import ImportDialog from "./ImportDialog";
+import PdfBatchDialog from "./PdfBatchDialog";
 import ScanDialog from "./ScanDialog";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { useChromeStore } from "../stores/chrome";
@@ -98,6 +99,7 @@ export default function Shell() {
       <RecordingLeaveGuard />
       <CommandPalette />
       <ImportDialog />
+      <PdfBatchDialog />
       <ScanDialog />
       <ShortcutHelp />
       {customizeOpen && <CustomizeToolbar onClose={() => useChromeStore.getState().setToolbarCustomizeOpen(false)} />}

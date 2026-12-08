@@ -7,7 +7,7 @@ import BookCard from "../components/BookCard";
 import { thumbnailUrl, useThumbnailsReady } from "../ipc/thumbnails";
 import { dismissRecovery, getRecoveryPageId } from "../lifecycle/close";
 import type { Page } from "../model/types";
-import { pickAndImportPdf } from "../pdf/import";
+import { pickAndImportPdfBooks } from "../pdf/importBooks";
 import { useNotebookStore } from "../stores/notebook";
 
 function PageRow({ page }: { page: Page }) {
@@ -55,10 +55,6 @@ export default function Home() {
     navigate(`/edit/${page.id}`);
   };
 
-  const importPdf = async () => {
-    const page = await pickAndImportPdf();
-    if (page) navigate(`/edit/${page.id}`);
-  };
 
   const recentPages = store.recentPages(6);
   const recentBooks = store.unitsByRecent().slice(0, 6);
@@ -98,7 +94,7 @@ export default function Home() {
           <FilePlus size={24} />
           {t("palette.newPage")}
         </button>
-        <button type="button" className="card" onClick={() => void importPdf()}>
+        <button type="button" className="card" onClick={() => void pickAndImportPdfBooks()}>
           <FilePdf size={24} />
           {t("home.importPdf")}
         </button>

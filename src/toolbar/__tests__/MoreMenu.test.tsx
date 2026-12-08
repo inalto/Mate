@@ -17,6 +17,7 @@ import { useNotebookStore } from "../../stores/notebook";
 import { useSettingsStore } from "../../stores/settings";
 import { useTabsStore } from "../../stores/tabs";
 import Toolbar from "../../components/Toolbar";
+import type { InterfacePreset } from "../../model/types";
 import { ITEM_IDS, toSaved, type Slot } from "../layout";
 import MoreMenu from "../MoreMenu";
 
@@ -164,6 +165,62 @@ describe("MoreMenu", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Customize toolbar…" }));
     expect(onCustomize).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menuitem", { name: "Customize toolbar…" })).toBeNull();
+  });
+
+  it("more_menu_lists_presets_and_applies_one", () => {
+    const update = vi.fn(async () => {});
+    const music: InterfacePreset = { id: "m", name: "Music", toolbarLayout: toSaved([["pens", "eraser"]]), toolbarDock: "left" };
+    const text: InterfacePreset = { id: "t", name: "Texts", toolbarLayout: null, toolbarDock: "bottom" };
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, interfacePresets: [music, text] }, update });
+    renderBar();
+    openMore();
+    const menu = screen.getByRole("menu", { name: "Presets" });
+    expect(within(menu).getAllByRole("menuitemradio").map((e) => e.textContent)).toEqual(["Music", "Texts"]);
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Music" }));
+    expect(update).toHaveBeenCalledWith({ toolbarLayout: music.toolbarLayout, toolbarDock: "left" });
+    expect(screen.queryByRole("menu", { name: "Presets" })).toBeNull();
+  });
+
+  it("a_preset_saved_with_a_side_dock_keeps_the_dock_on_mobile", () => {
+    setPlatformForTests(true);
+    const update = vi.fn(async () => {});
+    const side: InterfacePreset = { id: "s", name: "Side", toolbarLayout: toSaved([["pens"]]), toolbarDock: "right" };
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, toolbarDock: "bottom", interfacePresets: [side] }, update });
+    renderBar();
+    openMore();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Side" }));
+    expect(update).toHaveBeenCalledWith({ toolbarLayout: side.toolbarLayout, toolbarDock: "bottom" });
+  });
+
+  it("more_menu_marks_the_active_preset", () => {
+    const a: InterfacePreset = { id: "a", name: "Maths", toolbarLayout: toSaved([["pens", "graph"]]), toolbarDock: "top" };
+    const b: InterfacePreset = { id: "b", name: "Music", toolbarLayout: toSaved([["pens"]]), toolbarDock: "top" };
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, toolbarLayout: toSaved([["pens"]]), interfacePresets: [a, b] } });
+    renderBar();
+    openMore();
+    const menu = screen.getByRole("menu", { name: "Presets" });
+    expect(within(menu).getByRole("menuitemradio", { name: "Music" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(menu).getByRole("menuitemradio", { name: "Maths" }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("save_as_preset_asks_for_a_name_and_stores_it", () => {
+    const update = vi.fn(async () => {});
+    const layout = toSaved([["pens", "ruler"]]);
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, toolbarLayout: layout, toolbarDock: "bottom" }, update });
+    renderBar();
+    openMore();
+    expect(screen.getByText("No presets yet. Arrange the toolbar, then save it as a preset.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Save as preset…" }));
+    const input = screen.getByRole("textbox", { name: "Preset name" });
+    const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "  Maths  " } });
+    fireEvent.click(save);
+    expect(update).toHaveBeenCalledTimes(1);
+    const [patch] = update.mock.calls[0] as unknown as [{ interfacePresets: InterfacePreset[] }];
+    expect(patch.interfacePresets).toHaveLength(1);
+    expect(patch.interfacePresets[0]).toMatchObject({ name: "Maths", toolbarLayout: layout, toolbarDock: "bottom" });
+    expect(screen.queryByRole("menu", { name: "Presets" })).toBeNull();
   });
 
   it("the_toolbar_asks_the_chrome_store_to_open_the_customize_dialog", () => {

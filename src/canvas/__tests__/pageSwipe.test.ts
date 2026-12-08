@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../../model/types";
-import { canSwipeAt, detectSwipe, type SwipeSample } from "../pageSwipe";
+import { canSwipeAt, canTurnAt, detectSwipe, type SwipeSample } from "../pageSwipe";
 
 const page = (mode: Page["mode"]): Page => ({
   id: "p",
@@ -106,5 +106,30 @@ describe("canSwipeAt", () => {
     const cam = { x: 0, y: 0, z: 1 };
     expect(canSwipeAt(cam, page("page"), vp, -1, { width: 800, height: 1000, count: 2 })).toBe(true);
     expect(canSwipeAt(cam, page("page"), vp, -1)).toBe(false);
+  });
+});
+
+describe("vertical turns", () => {
+  const vp = { width: 800, height: 600 };
+  const stack = { width: 800, height: 1000, count: 2 }; // bottom of the stack at world y 2024 (gap 24)
+
+  it("vertical_flick_up_is_next_and_down_is_previous", () => {
+    expect(detectSwipe(line(300, 400, 310, 250, 200), {}, "y")).toBe(-1);
+    expect(detectSwipe(line(300, 100, 290, 260, 200), {}, "y")).toBe(1);
+    expect(detectSwipe(line(400, 300, 250, 310, 200), {}, "y")).toBeNull(); // sideways
+    expect(detectSwipe(line(300, 400, 310, 250, 200))).toBeNull(); // vertical, read sideways
+  });
+
+  it("vertical_turn_needs_the_stack_edge_in_view", () => {
+    const atTop = { x: 0, y: 40, z: 1 };
+    expect(canTurnAt(atTop, page("page"), vp, 1, "y", stack)).toBe(true);
+    expect(canTurnAt(atTop, page("page"), vp, -1, "y", stack)).toBe(false);
+    const atBottom = { x: 0, y: -1500, z: 1 }; // bottom edge at screen y 524
+    expect(canTurnAt(atBottom, page("page"), vp, -1, "y", stack)).toBe(true);
+    expect(canTurnAt(atBottom, page("page"), vp, 1, "y", stack)).toBe(false);
+    const middle = { x: 0, y: -700, z: 1 };
+    expect(canTurnAt(middle, page("page"), vp, -1, "y", stack)).toBe(false);
+    expect(canTurnAt(middle, page("page"), vp, 1, "y", stack)).toBe(false);
+    expect(canTurnAt(atBottom, page("canvas"), vp, -1, "y", stack)).toBe(false);
   });
 });

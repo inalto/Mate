@@ -58,6 +58,7 @@
   "penBarrelButtonAction": "eraser",
   "penEraserButtonAction": "eraser",
   "scrollBehavior": "pan",
+  "pageTurn": "swipe",
   "pinchToZoom": true,
   "doubleTapZoom": true,
   "twoFingerDoubleTapUndo": true,
@@ -121,6 +122,7 @@
     }
   ],
   "toolbarLayout": null,
+  "interfacePresets": [],
   "graphPresets": [],
   "keybindings": [],
   "onboardingDone": false,

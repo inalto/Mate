@@ -238,6 +238,11 @@
       "doubleTapZoom": "Doppeltippen mit dem Finger zum Vergrößern",
       "twoFingerUndo": "Doppeltippen mit zwei Fingern zum Rückgängigmachen",
       "centerPage": "Seite horizontal zentriert halten",
+      "pageTurn": {
+        "label": "Seitenwechsel",
+        "swipe": "Seitlich wischen",
+        "scroll": "Vertikal scrollen"
+      },
       "mouseWheel": {
         "label": "Mausrad",
         "pan": "Verschiebt die Seite",
@@ -733,6 +738,16 @@
     "reset": "Auf Standard zurücksetzen",
     "resetConfirm": "Die Werkzeugleiste auf das Standardlayout zurücksetzen?",
     "rowEmpty": "Noch nichts hier",
+    "presets": {
+      "label": "Voreinstellungen",
+      "saveAs": "Als Voreinstellung speichern…",
+      "name": "Name der Voreinstellung",
+      "save": "Speichern",
+      "rename": "Umbenennen",
+      "delete": "Löschen",
+      "update": "Mit der aktuellen Leiste aktualisieren",
+      "empty": "Noch keine Voreinstellungen. Ordne die Leiste an und speichere sie dann als Voreinstellung."
+    },
     "straightLines": "Gerade Linien",
     "autoShapes": "Perfekte Formen",
     "ruler": "Lineal",
@@ -913,7 +928,33 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
-    "recall": "Abfragen"
+    "recall": "Abfragen",
+    "importFolder": "Ordner importieren…",
+    "select": {
+      "start": "Auswählen",
+      "done": "Fertig",
+      "all": "Alle auswählen",
+      "bar": "Auswahl",
+      "count_one": "{{count}} ausgewählt",
+      "count_other": "{{count}} ausgewählt",
+      "moveTitle_one": "{{count}} Element verschieben nach…",
+      "moveTitle_other": "{{count}} Elemente verschieben nach…",
+      "export": "Exportieren…",
+      "deleteTitle": "In den Papierkorb verschieben?",
+      "deleteConfirm": "In den Papierkorb",
+      "deleteBooks_one": "{{count}} Heft",
+      "deleteBooks_other": "{{count}} Hefte",
+      "deleteFolders_one": "{{count}} Ordner",
+      "deleteFolders_other": "{{count}} Ordner",
+      "deleteBody_one": "{{what}} kommt in den Papierkorb. Du kannst es dort wiederherstellen.",
+      "deleteBody_other": "{{what}} kommen in den Papierkorb. Du kannst sie dort wiederherstellen.",
+      "deleteFolderNote": "Die Hefte in den ausgewählten Ordnern werden ebenfalls gelöscht.",
+      "exportTitle": "Export abgeschlossen",
+      "exported_one": "{{count}} Heft nach {{dir}} exportiert.",
+      "exported_other": "{{count}} Hefte nach {{dir}} exportiert.",
+      "exportFailed": "Nicht exportiert:",
+      "toggle": "{{title}} auswählen"
+    }
   },
   "export": {
     "failed": "Export fehlgeschlagen: {{message}}",
@@ -983,6 +1024,7 @@
     "moveHandle": "Verschieben",
     "sendTo": "An eine andere Seite senden",
     "goToOrigin": "Zum Ursprung",
+    "goToOriginNamed": "Zum Ursprung: {{page}}",
     "originGone": "Der Ursprung dieses Elements existiert nicht mehr",
     "arrange": "Anordnen ▸",
     "align": "Ausrichten ▸",
@@ -1609,7 +1651,20 @@
     "noPages": "Diese PDF hat keine Seiten.",
     "imported": "Importiert",
     "tooLarge": "Die PDF ist größer als 50 MiB.",
-    "importFailed": "Die PDF konnte nicht importiert werden."
+    "importFailed": "Die PDF konnte nicht importiert werden.",
+    "batch": {
+      "title": "PDFs werden importiert",
+      "progress": "{{done}} von {{total}}",
+      "cancelling": "Stoppt nach dieser Datei…",
+      "done": "Import abgeschlossen",
+      "created_one": "{{count}} Heft erstellt.",
+      "created_other": "{{count}} Hefte erstellt.",
+      "failed": "Nicht importiert",
+      "notStarted_one": "{{count}} Datei wurde nicht importiert, weil du abgebrochen hast.",
+      "notStarted_other": "{{count}} Dateien wurden nicht importiert, weil du abgebrochen hast.",
+      "emptyFolder": "In diesem Ordner sind keine PDFs.",
+      "scanning": "PDFs werden gesucht…"
+    }
   },
   "table": {
     "label": "Tabelle",

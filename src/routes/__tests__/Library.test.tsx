@@ -19,8 +19,12 @@ vi.mock("../../ipc/archive", () => ({
   importUnitArchive: vi.fn(async () => ({ unitId: "new", pages: 3, elements: 10, skipped: 2 })),
   exportUnitArchive: vi.fn(async () => "C:/physics.mate"),
 }));
-const pickAndImportPdf = vi.hoisted(() => vi.fn(async () => ({ id: "pdf-page" })));
-vi.mock("../../pdf/import", () => ({ pickAndImportPdf }));
+const pdfBooks = vi.hoisted(() => ({
+  pickAndImportPdfBooks: vi.fn(async () => {}),
+  pickAndImportPdfFolder: vi.fn(async () => {}),
+  libraryDestination: vi.fn(() => null),
+}));
+vi.mock("../../pdf/importBooks", () => pdfBooks);
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useNavigate: () => navigate }));
 vi.mock("../../ipc/settings", () => ({
@@ -30,6 +34,7 @@ vi.mock("../../ipc/settings", () => ({
 
 import { exportUnitArchive, importUnitArchive } from "../../ipc/archive";
 import { getNotebookTree } from "../../ipc/notebook";
+import { setPlatformForTests } from "../../platform";
 import { useNotebookStore } from "../../stores/notebook";
 import Library from "../Library";
 
@@ -133,11 +138,23 @@ describe("Library", () => {
     expect(navigate).toHaveBeenCalledWith("/recall/1");
   });
 
-  it("imports a PDF as a page and opens it", async () => {
+  it("Import PDF… and Import folder… import into the open place", () => {
     setUnits([unit("1", "Physics")]);
     renderLibrary();
     fireEvent.click(screen.getByText("Import PDF…"));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/edit/pdf-page"));
-    expect(pickAndImportPdf).toHaveBeenCalledTimes(1);
+    expect(pdfBooks.pickAndImportPdfBooks).toHaveBeenCalledWith(null);
+    fireEvent.click(screen.getByText("Import folder…"));
+    expect(pdfBooks.pickAndImportPdfFolder).toHaveBeenCalledWith(null);
+  });
+
+  it("import_folder_button_is_hidden_on_mobile", () => {
+    setPlatformForTests(true);
+    try {
+      renderLibrary();
+      expect(screen.getByText("Import PDF…")).toBeTruthy();
+      expect(screen.queryByText("Import folder…")).toBeNull();
+    } finally {
+      setPlatformForTests(false);
+    }
   });
 });

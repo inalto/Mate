@@ -47,6 +47,32 @@ describe("carryZoom", () => {
   });
 });
 
+describe("carryZoom anchor", () => {
+  const paper = { id: "pp", sectionId: "s", title: "t", mode: "page", backgroundConfig: { type: "blank" }, orderIndex: 0, depth: 0 };
+  const open = async (anchor?: "top" | "bottom") => {
+    useNotebookStore.setState({ loaded: true, tree: { bookshelves: [], units: [], sections: [], pages: [paper] } } as never);
+    s().carryZoom("pp", 1, anchor);
+    await s().loadPage("pp");
+    return s().camera;
+  };
+
+  it("carry_zoom_with_bottom_anchor_opens_at_the_end_of_the_stack", async () => {
+    const top = await open();
+    const bottom = await open("bottom");
+    expect(top.y).toBeGreaterThan(0); // the top margin shows
+    expect(bottom.y).toBeLessThan(0); // scrolled down as far as the sheets go
+    expect(bottom.z).toBe(1);
+    expect(Number.isFinite(bottom.y)).toBe(true);
+  });
+
+  it("a_canvas_page_ignores_the_bottom_anchor", async () => {
+    useNotebookStore.setState({ loaded: true, tree: { bookshelves: [], units: [], sections: [], pages: [{ ...paper, mode: "canvas" }] } } as never);
+    s().carryZoom("pp", 1, "bottom");
+    await s().loadPage("pp");
+    expect(s().camera).toEqual({ x: 0, y: 0, z: 1 });
+  });
+});
+
 describe("ruler state", () => {
   it("starts off with no pose and not guiding", () => {
     expect(s().ruler).toEqual({ on: false, pose: null });

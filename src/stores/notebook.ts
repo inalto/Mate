@@ -30,7 +30,8 @@ interface NotebookState {
   createBookshelf: (title: string, parentId?: string) => Promise<Bookshelf>;
   /** Move a folder into `parentId` (null: the root). Rejects, readably, a move into itself. */
   moveBookshelf: (id: string, parentId: string | null) => Promise<void>;
-  createUnit: (title: string, bookshelfId?: string) => Promise<Unit>;
+  /** A new book with a first section and a blank page; `empty` saves the book alone. */
+  createUnit: (title: string, bookshelfId?: string, opts?: { empty?: boolean }) => Promise<Unit>;
   createSection: (unitId: string, title: string) => Promise<Section>;
   /** Create a page with mode/background from settings; `overrides` replace those defaults. */
   createPage: (sectionId: string, title: string, parentId?: string, overrides?: Partial<Page>) => Promise<Page>;
@@ -54,6 +55,8 @@ interface NotebookState {
   moveUnitToBookshelf: (unitId: string, bookshelfId: string | null) => Promise<void>;
   reorder: (kind: EntityKind, parentId: string | null, orderedIds: string[]) => Promise<void>;
   trash: (kind: EntityKind, id: string) => Promise<void>;
+  /** Move several items to the trash in order, then reload once. Items trashed before a failure stay trashed. */
+  trashMany: (items: { kind: EntityKind; id: string }[]) => Promise<void>;
   restore: (kind: EntityKind, id: string) => Promise<void>;
   /** Delete permanently, then remove assets nothing references any more. */
   purge: (kind: EntityKind, id: string) => Promise<void>;
@@ -217,7 +220,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => {
       }
     },
 
-    createUnit: async (title, bookshelfId) => {
+    createUnit: async (title, bookshelfId, opts) => {
       const stamp = now();
       const unit: Unit = {
         id: crypto.randomUUID(),
@@ -231,6 +234,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => {
         version: 0,
       };
       await saveUnit(unit);
+      if (opts?.empty) return unit;
       const section = await get().createSection(unit.id, i18n.t("common.firstSection"));
       await get().createPage(section.id, i18n.t("common.pageName", { n: 1 }));
       return unit;
@@ -434,6 +438,14 @@ export const useNotebookStore = create<NotebookState>((set, get) => {
       await ipc.softDeleteEntity(kind, id);
       await get().load();
       await get().loadTrash();
+    },
+    trashMany: async (items) => {
+      try {
+        for (const item of items) await ipc.softDeleteEntity(item.kind, item.id);
+      } finally {
+        await get().load();
+        await get().loadTrash();
+      }
     },
     restore: async (kind, id) => {
       await ipc.restoreEntity(kind, id);

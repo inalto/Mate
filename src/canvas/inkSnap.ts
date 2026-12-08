@@ -231,7 +231,7 @@ export function snapShapeElement(
       width: preset.width,
       isHighlighter: false,
       penStyle: preset.type ?? "pen",
-      content: { curve: true },
+      content: r.segments === 2 ? { curve: true, segments: 2 } : { curve: true },
       createdAt: now,
       updatedAt: now,
       version: 0,

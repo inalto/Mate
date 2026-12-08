@@ -5,8 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useTranslation } from "react-i18next";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useModal } from "../components/useModal";
+import type { InterfacePreset } from "../model/types";
 import { isMobile } from "../platform";
 import { useSettingsStore } from "../stores/settings";
+import { activePresetId, deletePreset, MAX_NAME_LENGTH, renamePreset, updatePreset } from "./interfacePresets";
 import { ITEMS } from "./items";
 import { useDragReorder, type DragFrom, type DropTarget, type ListRects } from "./useDragReorder";
 import {
@@ -47,6 +49,73 @@ function IconButton({
     <button type="button" className="tb-btn tbc-btn" aria-label={label} title={label} data-act={act} disabled={disabled} onClick={onClick}>
       {children}
     </button>
+  );
+}
+
+// The saved arrangements: rename, overwrite with the toolbar as it is now, delete. Saving a new one
+// happens in the More menu, next to where the bar is used.
+function PresetsList() {
+  const { t } = useTranslation();
+  const settings = useSettingsStore((s) => s.settings);
+  const presets = settings.interfacePresets ?? [];
+  const active = activePresetId(presets, settings);
+  const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
+  const persist = (interfacePresets: InterfacePreset[]) =>
+    useSettingsStore
+      .getState()
+      .update({ interfacePresets })
+      .catch((err) => console.error("saving toolbar presets failed", err));
+  const commit = () => {
+    if (renaming) persist(renamePreset(presets, renaming.id, renaming.draft));
+    setRenaming(null);
+  };
+  return (
+    <section className="tbc-group">
+      <h3 id="tbc-presets">{t("toolbar.presets.label")}</h3>
+      {presets.length === 0 ? (
+        <p className="muted tbc-empty">{t("toolbar.presets.empty")}</p>
+      ) : (
+        <ul className="tbc-list" role="list" aria-labelledby="tbc-presets">
+          {presets.map((p) => (
+            <li key={p.id} className="tbc-preset" data-preset={p.id} aria-current={active === p.id ? "true" : undefined}>
+              {renaming?.id === p.id ? (
+                <>
+                  <input
+                    autoFocus
+                    aria-label={t("toolbar.presets.name")}
+                    maxLength={MAX_NAME_LENGTH}
+                    value={renaming.draft}
+                    onChange={(e) => setRenaming({ id: p.id, draft: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        commit();
+                      }
+                    }}
+                  />
+                  <button type="button" className="btn" disabled={!renaming.draft.trim()} onClick={commit}>
+                    {t("toolbar.presets.save")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="tbc-label">{p.name}</span>
+                  <button type="button" className="btn" onClick={() => setRenaming({ id: p.id, draft: p.name })}>
+                    {t("toolbar.presets.rename")}
+                  </button>
+                  <button type="button" className="btn" onClick={() => persist(updatePreset(presets, p.id, settings))}>
+                    {t("toolbar.presets.update")}
+                  </button>
+                  <button type="button" className="btn" onClick={() => persist(deletePreset(presets, p.id))}>
+                    {t("toolbar.presets.delete")}
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -384,6 +453,7 @@ export default function CustomizeToolbar({ onClose }: { onClose(): void }) {
               {/* Outside the list: the empty list stays the dashed drop area (:empty) taking index 0. */}
               {hidden.length === 0 && <p className="muted tbc-empty">{t("toolbar.hiddenEmpty")}</p>}
             </section>
+            <PresetsList />
           </div>
           <div className="tbc-options">
             <label className="tbc-switch">

@@ -238,6 +238,11 @@
       "doubleTapZoom": "指でダブルタップして拡大",
       "twoFingerUndo": "2本指でダブルタップして取り消す",
       "centerPage": "ページを常に左右中央に表示",
+      "pageTurn": {
+        "label": "ページめくり",
+        "swipe": "横にスワイプ",
+        "scroll": "縦にスクロール"
+      },
       "mouseWheel": {
         "label": "マウスホイール",
         "pan": "ページを移動",
@@ -730,6 +735,16 @@
     "reset": "初期設定に戻す",
     "resetConfirm": "ツールバーを初期のレイアウトに戻しますか？",
     "rowEmpty": "まだ何もありません",
+    "presets": {
+      "label": "プリセット",
+      "saveAs": "プリセットとして保存…",
+      "name": "プリセット名",
+      "save": "保存",
+      "rename": "名前を変更",
+      "delete": "削除",
+      "update": "現在のツールバーで更新",
+      "empty": "プリセットはまだありません。ツールバーを並べ替えてから、プリセットとして保存してください。"
+    },
     "straightLines": "直線",
     "autoShapes": "図形を自動整形",
     "ruler": "定規",
@@ -910,7 +925,27 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
-    "recall": "想起"
+    "recall": "想起",
+    "importFolder": "フォルダを読み込む…",
+    "select": {
+      "start": "選択",
+      "done": "完了",
+      "all": "すべて選択",
+      "bar": "選択",
+      "count_other": "{{count}} 件を選択中",
+      "moveTitle_other": "{{count}} 件の移動先…",
+      "export": "書き出す…",
+      "deleteTitle": "ゴミ箱に移動しますか？",
+      "deleteConfirm": "ゴミ箱に移動",
+      "deleteBooks_other": "ノート {{count}} 冊",
+      "deleteFolders_other": "フォルダ {{count}} 個",
+      "deleteBody_other": "{{what}}をゴミ箱に移動します。ゴミ箱から復元できます。",
+      "deleteFolderNote": "選択したフォルダ内のノートも削除されます。",
+      "exportTitle": "書き出しが完了しました",
+      "exported_other": "{{count}} 冊のノートを {{dir}} に書き出しました。",
+      "exportFailed": "書き出せなかったもの：",
+      "toggle": "{{title}} を選択"
+    }
   },
   "export": {
     "failed": "書き出しに失敗しました: {{message}}",
@@ -980,6 +1015,7 @@
     "moveHandle": "移動",
     "sendTo": "別のページに送る",
     "goToOrigin": "元の場所へ移動",
+    "goToOriginNamed": "元のページへ: {{page}}",
     "originGone": "このアイテムの元のページはもう存在しません",
     "arrange": "整列 ▸",
     "align": "配置 ▸",
@@ -1594,7 +1630,18 @@
     "noPages": "この PDF にはページがありません。",
     "imported": "読み込み済み",
     "tooLarge": "PDF が 50 MiB を超えています。",
-    "importFailed": "この PDF を読み込めませんでした。"
+    "importFailed": "この PDF を読み込めませんでした。",
+    "batch": {
+      "title": "PDF を読み込んでいます",
+      "progress": "{{done}} / {{total}}",
+      "cancelling": "このファイルの後で停止します…",
+      "done": "読み込みが完了しました",
+      "created_other": "{{count}} 冊のノートを作成しました。",
+      "failed": "読み込めなかったファイル",
+      "notStarted_other": "キャンセルしたため、{{count}} 個のファイルは読み込まれませんでした。",
+      "emptyFolder": "このフォルダに PDF はありません。",
+      "scanning": "PDF を探しています…"
+    }
   },
   "table": {
     "label": "表",

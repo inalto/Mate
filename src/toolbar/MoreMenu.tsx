@@ -4,12 +4,83 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import DockPopover, { useDock, type Dock } from "../components/DockPopover";
 import { useDismiss } from "../components/useDismiss";
+import type { Settings } from "../model/types";
 import { isMobile } from "../platform";
 import { useSettingsStore } from "../stores/settings";
+import { activePresetId, applyPreset, MAX_NAME_LENGTH, MAX_PRESETS, presetFromCurrent, savePreset } from "./interfacePresets";
 import { ITEMS } from "./items";
 import { resolveLayout } from "./layout";
 
 const DOCKS: Dock[] = ["top", "bottom", "left", "right"];
+
+// The saved toolbar arrangements: choosing one applies it, and Save as preset asks for a name.
+// It lives inside the popover, so the name field is gone whenever the menu closes.
+function PresetsGroup({ close }: { close(): void }) {
+  const { t } = useTranslation();
+  const settings = useSettingsStore((s) => s.settings);
+  const presets = settings.interfacePresets ?? [];
+  const active = activePresetId(presets, settings);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const persist = (patch: Partial<Settings>) =>
+    useSettingsStore
+      .getState()
+      .update(patch)
+      .catch((err) => console.error("saving toolbar preset failed", err));
+  const save = () => {
+    const preset = presetFromCurrent(name, settings);
+    if (!preset) return;
+    close();
+    persist({ interfacePresets: savePreset(presets, preset) });
+  };
+  // A full list still takes a name that is already there: that overwrites it.
+  const full = presets.length >= MAX_PRESETS && !presets.some((p) => p.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
+  return (
+    <div role="menu" aria-label={t("toolbar.presets.label")}>
+      {presets.length === 0 && <p className="muted tb-menu-note">{t("toolbar.presets.empty")}</p>}
+      {presets.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          role="menuitemradio"
+          aria-checked={active === p.id}
+          className={active === p.id ? "tb-menu-item active" : "tb-menu-item"}
+          onClick={() => {
+            close();
+            persist(applyPreset(p, isMobile() ? { currentDock: settings.toolbarDock } : undefined));
+          }}
+        >
+          {p.name}
+        </button>
+      ))}
+      {naming ? (
+        <div className="tb-menu-name">
+          <input
+            autoFocus
+            aria-label={t("toolbar.presets.name")}
+            placeholder={t("toolbar.presets.name")}
+            maxLength={MAX_NAME_LENGTH}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                save();
+              }
+            }}
+          />
+          <button type="button" className="btn" disabled={!name.trim() || full} onClick={save}>
+            {t("toolbar.presets.save")}
+          </button>
+        </div>
+      ) : (
+        <button type="button" role="menuitem" className="tb-menu-item" onClick={() => setNaming(true)}>
+          {t("toolbar.presets.saveAs")}
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function MoreMenu({ onCustomize }: { onCustomize(): void }) {
   const { t } = useTranslation();
@@ -58,6 +129,7 @@ export default function MoreMenu({ onCustomize }: { onCustomize(): void }) {
                 {t("toolbar.customize")}
               </button>
             </div>
+            <PresetsGroup close={() => setOpen(false)} />
             <div role="menu" aria-label={t("dock.position")}>
               {options.map((d) => (
                 <button

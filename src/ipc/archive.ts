@@ -18,3 +18,17 @@ export const exportUnitArchive = (unitId: string, includeRecordings = false): Pr
 
 /** Import a `.mate` file (open dialog) as a new book. `null` if cancelled. */
 export const importUnitArchive = (): Promise<ImportReport | null> => invoke("import_unit_archive");
+
+/** What a bulk export wrote: the destination, how many archives, and the books that failed. */
+export interface BulkExportReport {
+  dir: string;
+  written: number;
+  failed: { title: string; error: string }[];
+}
+
+/**
+ * Export the books `unitIds` and every book of the folders `folderIds` (subfolders mirrored) as
+ * `.mate` files into a directory picked in a dialog (desktop). `null` if cancelled.
+ */
+export const exportUnitsToFolder = (unitIds: string[], folderIds: string[]): Promise<BulkExportReport | null> =>
+  invoke("export_units_to_folder", { unitIds, folderIds });

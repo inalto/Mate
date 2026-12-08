@@ -1,8 +1,9 @@
 import { Plus } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useChromeStore } from "../stores/chrome";
 import { useTranslation } from "react-i18next";
 import type { Unit } from "../model/types";
+import { useLibraryStore, type LibraryItem } from "../stores/library";
 import { useNotebookStore } from "../stores/notebook";
 import BookCard from "./BookCard";
 import FolderCard from "./FolderCard";
@@ -18,7 +19,8 @@ export default function FolderView({ query }: { query: string }) {
   const { t } = useTranslation();
   useNotebookStore((s) => s.tree); // subscribe: the selectors below read the same tree
   const store = useNotebookStore.getState();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const openId = useLibraryStore((s) => s.openFolderId);
+  const setOpenId = useLibraryStore.getState().setOpenFolder;
   const [newFolder, setNewFolder] = useState<string | null>(null);
 
   // A folder that left the tree (trashed in another window, say) falls back to the root.
@@ -28,6 +30,17 @@ export default function FolderView({ query }: { query: string }) {
   const needle = query.trim().toLowerCase();
   const books = store.unitsInFolder(current).filter((u: Unit) => u.title.toLowerCase().includes(needle));
   const shown = path.slice(-CRUMB_LEVELS);
+
+  // The selection works on what is shown, folders first.
+  const items: LibraryItem[] = [
+    ...folders.map((f) => ({ kind: "bookshelf" as const, id: f.id })),
+    ...books.map((u) => ({ kind: "unit" as const, id: u.id })),
+  ];
+  const shownKey = items.map((i) => i.kind[0] + i.id).join("|");
+  useEffect(() => {
+    useLibraryStore.getState().setVisible(items);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownKey]);
 
   const createFolder = (title: string) => {
     void store.createBookshelf(title, current ?? undefined);
@@ -102,7 +115,7 @@ export default function FolderView({ query }: { query: string }) {
       )}
       <div className="grid">
         {books.map((u) => (
-          <BookCard key={u.id} unit={u} />
+          <BookCard key={u.id} unit={u} selectable />
         ))}
         <button
           type="button"

@@ -3,7 +3,6 @@
 // (1-based), anchored at the sheet's top-left and sized to it; these placements are locked (see
 // model/content `isPdfPlacement`) and sit below everything else. The sheet size comes from the
 // first PDF page (width PAGE_WIDTH); a page of another aspect is fitted inside its sheet.
-import { open } from "@tauri-apps/plugin-dialog";
 import { showToast } from "../components/Toast";
 import i18n from "../i18n";
 import { deleteAsset } from "../ipc/assets";
@@ -116,7 +115,8 @@ export async function defaultImportSection(): Promise<string> {
   return existing?.id ?? (await store.createSection(unit.id, i18n.t("pdf.imported"))).id;
 }
 
-const messageOf = (err: unknown): string => {
+/** The sentence shown for a failed PDF import. */
+export const pdfImportMessage = (err: unknown): string => {
   if (err instanceof PdfImportError) return err.message;
   const text = typeof err === "string" ? err : err instanceof Error ? err.message : "";
   return text === TOO_LARGE_MESSAGE ? i18n.t("pdf.tooLarge") : i18n.t("pdf.importFailed");
@@ -137,14 +137,7 @@ export async function importPdfFromPath(path: string, sectionId?: string): Promi
   } catch (err) {
     // A refused PDF must not linger in the asset store (nothing references it).
     if (stored) void deleteAsset(stored).catch(() => {});
-    showToast(messageOf(err));
+    showToast(pdfImportMessage(err));
     return null;
   }
-}
-
-/** Library/Home "Import PDF…": pick a PDF and import it; the new page, or null. */
-export async function pickAndImportPdf(sectionId?: string): Promise<Page | null> {
-  const picked = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
-  if (typeof picked !== "string") return null;
-  return importPdfFromPath(picked, sectionId);
 }

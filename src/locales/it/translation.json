@@ -235,6 +235,11 @@
       "doubleTapZoom": "Doppio tocco con il dito per ingrandire",
       "twoFingerUndo": "Doppio tocco con due dita per annullare",
       "centerPage": "Mantieni la pagina centrata in orizzontale",
+      "pageTurn": {
+        "label": "Cambio pagina",
+        "swipe": "Swipe laterale",
+        "scroll": "Scorrimento verticale"
+      },
       "mouseWheel": {
         "label": "Rotellina del mouse",
         "pan": "Sposta la pagina",
@@ -730,6 +735,16 @@
     "reset": "Ripristina predefinito",
     "resetConfirm": "Riportare la barra alla disposizione predefinita?",
     "rowEmpty": "Ancora niente qui",
+    "presets": {
+      "label": "Preset",
+      "saveAs": "Salva come preset…",
+      "name": "Nome del preset",
+      "save": "Salva",
+      "rename": "Rinomina",
+      "delete": "Elimina",
+      "update": "Aggiorna con la barra attuale",
+      "empty": "Ancora nessun preset. Disponi la barra, poi salvala come preset."
+    },
     "straightLines": "Linee dritte",
     "autoShapes": "Forme perfette",
     "ruler": "Righello",
@@ -910,7 +925,33 @@
     "folderActions": "Azioni per la cartella {{title}}",
     "emptyFolder": "Questa cartella è vuota",
     "breadcrumb": "Percorso della cartella",
-    "recall": "Ripasso"
+    "recall": "Ripasso",
+    "importFolder": "Importa cartella…",
+    "select": {
+      "start": "Seleziona",
+      "done": "Fine",
+      "all": "Seleziona tutto",
+      "bar": "Selezione",
+      "count_one": "{{count}} selezionato",
+      "count_other": "{{count}} selezionati",
+      "moveTitle_one": "Sposta {{count}} elemento in…",
+      "moveTitle_other": "Sposta {{count}} elementi in…",
+      "export": "Esporta…",
+      "deleteTitle": "Spostare nel cestino?",
+      "deleteConfirm": "Sposta nel cestino",
+      "deleteBooks_one": "{{count}} quaderno",
+      "deleteBooks_other": "{{count}} quaderni",
+      "deleteFolders_one": "{{count}} cartella",
+      "deleteFolders_other": "{{count}} cartelle",
+      "deleteBody_one": "{{what}} finirà nel cestino. Puoi ripristinarlo dal Cestino.",
+      "deleteBody_other": "{{what}} finiranno nel cestino. Puoi ripristinarli dal Cestino.",
+      "deleteFolderNote": "Vengono eliminati anche i quaderni dentro le cartelle selezionate.",
+      "exportTitle": "Esportazione terminata",
+      "exported_one": "{{count}} quaderno esportato in {{dir}}.",
+      "exported_other": "{{count}} quaderni esportati in {{dir}}.",
+      "exportFailed": "Non esportati:",
+      "toggle": "Seleziona {{title}}"
+    }
   },
   "export": {
     "failed": "Esportazione non riuscita: {{message}}",
@@ -980,6 +1021,7 @@
     "moveHandle": "Sposta",
     "sendTo": "Invia a un'altra pagina",
     "goToOrigin": "Vai all'origine",
+    "goToOriginNamed": "Vai all'origine: {{page}}",
     "originGone": "L'origine di questo elemento non esiste più",
     "arrange": "Disponi ▸",
     "align": "Allinea ▸",
@@ -1606,7 +1648,20 @@
     "noPages": "Questo PDF non ha pagine.",
     "imported": "Importato",
     "tooLarge": "Il PDF supera i 50 MiB.",
-    "importFailed": "Impossibile importare quel PDF."
+    "importFailed": "Impossibile importare quel PDF.",
+    "batch": {
+      "title": "Importazione dei PDF",
+      "progress": "{{done}} di {{total}}",
+      "cancelling": "Mi fermo dopo questo file…",
+      "done": "Importazione terminata",
+      "created_one": "{{count}} quaderno creato.",
+      "created_other": "{{count}} quaderni creati.",
+      "failed": "Non importati",
+      "notStarted_one": "{{count}} file non è stato importato perché hai annullato.",
+      "notStarted_other": "{{count}} file non sono stati importati perché hai annullato.",
+      "emptyFolder": "In quella cartella non ci sono PDF.",
+      "scanning": "Cerco i PDF…"
+    }
   },
   "table": {
     "label": "Tabella",

@@ -1295,6 +1295,42 @@ button.card:hover {
   flex-wrap: wrap;
 }
 
+/* Origin label: a small link above a group of elements sent here from another page. */
+.origin-label {
+  position: absolute;
+  z-index: 0; /* below the selection bar (1) */
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  color: var(--color-text-muted);
+  font: 11px var(--font-ui);
+  line-height: 16px;
+  opacity: 0.9;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.origin-label:hover {
+  color: var(--color-text);
+  opacity: 1;
+}
+
+.origin-label svg {
+  flex: none;
+}
+
+.origin-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Toolbar popovers live on <body> (see DockPopover) and are placed from the anchor's rectangle. */
 .tb-portal {
   position: fixed;
@@ -1952,6 +1988,31 @@ li[data-drop="after"] > .sb-row {
   min-width: 0;
 }
 
+/* The pane's page. It fills the pane, and slides as one while a page turns. */
+.pane-page {
+  position: absolute;
+  inset: 0;
+}
+
+/* The neighbouring page's picture during a page turn. */
+.page-turn-image {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.page-turn-image canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Nothing of a sliding page shows outside its pane. */
+.pane:has(> .page-turn-image) {
+  overflow: hidden;
+}
+
 .panes.split .pane + .pane {
   border-left: 2px solid var(--color-border);
 }
@@ -2418,4 +2479,58 @@ html.mobile .sb-resize {
 .folder-option[aria-pressed="true"] {
   background: var(--color-surface-2);
   font-weight: 600;
+}
+
+/* Library: selecting several books and folders */
+.card-check {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  color: #ffffff;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 50%));
+}
+
+.folder-cover .card-check {
+  color: var(--color-primary);
+  filter: none;
+}
+
+.book-card[data-selected] .book-cover,
+.book-card[data-selected] .folder-cover {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.selection-bar {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+}
+
+.selection-count {
+  font-weight: 600;
+}
+
+.selection-gap {
+  flex: 1;
+}
+
+/* PDF batch import */
+.batch-progress {
+  width: 100%;
+}
+
+.batch-current {
+  color: var(--color-text-muted, inherit);
+  overflow-wrap: anywhere;
 }

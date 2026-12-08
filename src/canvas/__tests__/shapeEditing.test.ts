@@ -14,7 +14,9 @@ vi.mock("../../ipc/elements", () => ({ loadElements: vi.fn(async () => [] as Ele
 vi.mock("../../ipc/settings", () => ({ getSettings: vi.fn(), patchSettings: vi.fn(async () => {}) }));
 
 import { DEFAULT_SETTINGS } from "../../model/constants";
+import { sampleBezierPath } from "../../shapes/bezierPath";
 import { shapeElementOutline, shapeFromDrag } from "../../shapes/geometry";
+import { reshapeHandles } from "../../shapes/reshape";
 import { useEditorStore } from "../../stores/editor";
 import { useNotebookStore } from "../../stores/notebook";
 import { createToolController, moveHandlePoint, SHAPE_PAD_PX } from "../toolInteractions";
@@ -149,5 +151,71 @@ describe("shape handles", () => {
     tools.up();
     expect(corners(id)[2].x).toBeCloseTo(320);
     expect(corners(id)[2].y).toBeCloseTo(240);
+  });
+
+  /** A one-segment curve whose tangent handles lie outside its bounds (the ends are at its corners). */
+  async function withCurve(): Promise<string> {
+    useNotebookStore.setState({ loaded: true });
+    await s().loadPage("pg");
+    s().setTool("cursor");
+    const controls = [
+      { x: 100, y: 200 },
+      { x: 20, y: 20 },
+      { x: 380, y: 20 },
+      { x: 300, y: 200 },
+    ];
+    const el: Element = {
+      id: "curve1",
+      pageId: "pg",
+      type: "stroke",
+      points: sampleBezierPath(controls).map((q, i) => ({ x: q.x, y: q.y, pressure: 0.5, timestamp: i })),
+      color: "#000",
+      width: 2,
+      isHighlighter: false,
+      content: { curve: true },
+      createdAt: "",
+      updatedAt: "",
+      version: 0,
+    };
+    s().addElement(el);
+    s().select([el.id]);
+    return el.id;
+  }
+  const controlsOf = (id: string) => reshapeHandles(s().elements.get(id)!).map((h) => h.at);
+
+  it("the_cursor_grabs_a_tangent_handle_outside_the_bounds_and_an_end_anchor_wins_over_a_corner", async () => {
+    const id = await withCurve();
+    const tools = controller();
+    dispose = tools.dispose;
+    // The tangent handle at (20, 20) is far above-left of the bounds (the curve peaks near y = 56).
+    tools.down({ x: 20, y: 20 }, "cursor");
+    tools.move([{ x: 10, y: 0 }]);
+    tools.up();
+    expect(controlsOf(id)[1].x).toBeCloseTo(10);
+    expect(controlsOf(id)[1].y).toBeCloseTo(0);
+    expect(controlsOf(id)[0]).toEqual(expect.objectContaining({ x: expect.closeTo(100, 5) }));
+    // The left end sits on the bounds' bottom-left corner: pressing it moves the anchor, not the scale.
+    const before = s().elements.get(id)!.points.length;
+    tools.down({ x: 100, y: 200 }, "cursor");
+    tools.move([{ x: 120, y: 230 }]);
+    tools.up();
+    expect(controlsOf(id)[0].x).toBeCloseTo(120);
+    expect(controlsOf(id)[0].y).toBeCloseTo(230);
+    expect(controlsOf(id)[3].x).toBeCloseTo(300);
+    expect(s().elements.get(id)!.points).toHaveLength(before);
+  });
+
+  it("with_perfect_shapes_the_pen_grabs_a_tangent_handle_outside_the_bounds", async () => {
+    const id = await withCurve();
+    const tools = controller();
+    dispose = tools.dispose;
+    s().setTool("pen");
+    s().toggleAutoShapes();
+    s().select([id]);
+    expect(tools.editDown({ x: 380, y: 20 })).toBe(true);
+    tools.move([{ x: 400, y: 0 }]);
+    tools.up();
+    expect(controlsOf(id)[2].x).toBeCloseTo(400);
+    expect(controlsOf(id)[2].y).toBeCloseTo(0);
   });
 });
