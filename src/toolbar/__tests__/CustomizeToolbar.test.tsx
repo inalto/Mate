@@ -24,6 +24,7 @@ import ThemeSection from "../../routes/Settings/sections/ThemeSection";
 import { useChromeStore } from "../../stores/chrome";
 import { useSettingsStore } from "../../stores/settings";
 import CustomizeToolbar from "../CustomizeToolbar";
+import type { InterfacePreset } from "../../model/types";
 import { ITEM_IDS, toSaved, type Slot } from "../layout";
 
 const withLayout = (rows: Slot[][]) =>
@@ -58,6 +59,36 @@ describe("CustomizeToolbar", () => {
     useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
     useChromeStore.setState({ modalDepth: 0, toolbarCustomizeOpen: false });
     setPlatformForTests(false);
+  });
+
+  it("customize_dialog_renames_updates_and_deletes_a_preset", () => {
+    const maths: InterfacePreset = { id: "a", name: "Maths", toolbarLayout: toSaved([["pens", "graph"]]), toolbarDock: "left" };
+    const music: InterfacePreset = { id: "b", name: "Music", toolbarLayout: null, toolbarDock: "top" };
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, toolbarLayout: toSaved([["pens", "eraser"]]), toolbarDock: "bottom", interfacePresets: [maths, music] },
+    });
+    renderDialog();
+    const presets = () => useSettingsStore.getState().settings.interfacePresets;
+    const row = (name: string) => within(list("Presets")).getByText(name).closest("li")!;
+
+    // Rename
+    fireEvent.click(within(row("Maths")).getByRole("button", { name: "Rename" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Preset name" }), { target: { value: "Algebra" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(presets().map((p) => p.name)).toEqual(["Algebra", "Music"]);
+
+    // Update: the preset takes the toolbar as it is now
+    fireEvent.click(within(row("Music")).getByRole("button", { name: "Update with the current toolbar" }));
+    expect(presets()[1]).toMatchObject({ id: "b", name: "Music", toolbarDock: "bottom" });
+    expect(presets()[1].toolbarLayout!.rows).toEqual([["pens", "eraser"]]);
+    expect(presets()[0].toolbarLayout).toEqual(maths.toolbarLayout);
+
+    // Delete
+    fireEvent.click(within(row("Algebra")).getByRole("button", { name: "Delete" }));
+    expect(presets().map((p) => p.name)).toEqual(["Music"]);
+    fireEvent.click(within(row("Music")).getByRole("button", { name: "Delete" }));
+    expect(presets()).toEqual([]);
+    expect(screen.getByText("No presets yet. Arrange the toolbar, then save it as a preset.")).toBeTruthy();
   });
 
   it("lists_the_default_layout_and_hidden_items", () => {

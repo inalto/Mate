@@ -170,8 +170,11 @@ export interface EditorState {
   /** End the presentation: the camera and tool from before it come back. */
   stopPresentation(): void;
   loadPage(pageId: string): Promise<void>;
-  /** One-shot: the next `loadPage(pageId)` opens at zoom `z` (page turns keep the zoom); a request for another page is dropped. */
-  carryZoom(pageId: string, z: number): void;
+  /**
+   * One-shot: the next `loadPage(pageId)` opens at zoom `z` (page turns keep the zoom); a request for another page is dropped.
+   * With anchor "bottom" a paper page opens at the end of its sheets (a turn back by vertical scrolling), else at its top.
+   */
+  carryZoom(pageId: string, z: number, anchor?: "top" | "bottom"): void;
   /** Adopt an edited page record (mode, sheet size, background) without reloading elements. */
   refreshPage(page: Page): void;
   /** Pen-down: false (and `limitReached` set) when the page is full, so no stroke may start. */
@@ -451,6 +454,18 @@ export const bottomOf = (els: Iterable<Element>): number => {
   return m;
 };
 
+/**
+ * The camera a page opens with: the usual one, or with a carried zoom `z` (a page turn) the sheet
+ * centred at that zoom, at its top or, with anchor "bottom" on a paper page, at the end of its sheets.
+ */
+export function openingCamera(page: Page, viewport: Viewport, stack: SheetStack, z: number | null, anchor: "top" | "bottom" = "top"): Camera {
+  const opened = z === null ? initialCamera(page, viewport, stack) : cameraAtZoom(page, viewport, z, stack);
+  // Opened from the page below it: the clamp brings the end of the sheets into view.
+  if (z !== null && anchor === "bottom" && page.mode === "page") opened.y = -Number.MAX_VALUE;
+  // Other opens keep their camera exactly as before; only a carried zoom honours the centring setting.
+  return clampCamera(opened, page, viewport, stack, z !== null && useSettingsStore.getState().settings.centerPageHorizontally);
+}
+
 /** Sheet stack for the current state (page mode). */
 export function sheetStack(s: Pick<EditorState, "page" | "contentBottom">): SheetStack {
   const aspect = useSettingsStore.getState().settings.defaultPageAspectRatio;
@@ -614,7 +629,7 @@ const isLabelShape = (el: Element): boolean => el.type === "shape" && isClosedSh
 
 export function createEditorStore(): EditorStore {
   let loadToken = 0;
-  let zoomCarry: { pageId: string; z: number } | null = null;
+  let zoomCarry: { pageId: string; z: number; anchor: "top" | "bottom" } | null = null;
   // Page-scoped helpers (reset by loadPage).
   const history = new History();
   const index = new SpatialIndex();
@@ -740,8 +755,8 @@ export function createEditorStore(): EditorStore {
       if (from) animateCamera(store, from.camera, PRESENT_CAMERA_MS);
     },
 
-    carryZoom(pageId, z) {
-      zoomCarry = { pageId, z };
+    carryZoom(pageId, z, anchor = "top") {
+      zoomCarry = { pageId, z, anchor };
     },
 
     async loadPage(pageId) {
@@ -749,6 +764,7 @@ export function createEditorStore(): EditorStore {
       freshText = null;
       // Taken now (not after the awaits) so a request is never left over for a later load.
       const carried = zoomCarry?.pageId === pageId ? zoomCarry.z : null;
+      const carriedAnchor = zoomCarry?.pageId === pageId ? zoomCarry.anchor : "top";
       zoomCarry = null;
       const token = ++loadToken;
       const preset = defaultPreset();
@@ -804,14 +820,7 @@ export function createEditorStore(): EditorStore {
         page: resolved,
         elements,
         contentBottom,
-        camera: clampCamera(
-          carried === null ? initialCamera(resolved, viewport, stack) : cameraAtZoom(resolved, viewport, carried, stack),
-          resolved,
-          viewport,
-          stack,
-          // Other opens keep their camera exactly as before; only a carried zoom honours the centring setting.
-          carried !== null && useSettingsStore.getState().settings.centerPageHorizontally,
-        ),
+        camera: openingCamera(resolved, viewport, stack, carried, carriedAnchor),
         loadedPageId: pageId,
       });
       setPageFrames(pageId, els.filter(isFrame));

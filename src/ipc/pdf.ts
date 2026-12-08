@@ -16,3 +16,20 @@ export const takePendingOpenFile = (): Promise<string | null> => invoke<string |
 /** Call `cb` with the path of each PDF opened while the app runs; resolves to an unlisten function. */
 export const onIncomingFileOpen = (cb: (path: string) => void): Promise<() => void> =>
   listen<string>("incoming-file-open", (e) => cb(e.payload));
+
+/** One PDF found in a picked folder: `dirs` are the folder names between the picked folder and the file. */
+export interface FolderPdf {
+  path: string;
+  dirs: string[];
+  /** The file name without its extension. */
+  name: string;
+}
+
+/** The picked folder's name and its PDFs (subfolders included), in import order. */
+export interface PdfFolder {
+  name: string;
+  files: FolderPdf[];
+}
+
+/** List the PDFs in the folder at `path` and below it. Rejects with a sentence (too many, too deep, unreadable). */
+export const listPdfFolder = (path: string): Promise<PdfFolder> => invoke<PdfFolder>("list_pdf_folder", { path });

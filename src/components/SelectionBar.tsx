@@ -2,7 +2,7 @@
 // line/arrow), connector controls (one connector: routing mode, ends, dash, label), frame controls
 // (one frame: rename, background, select contents, export, present from here, frame order), Straighten (one unlocked image), colour, fill (when shapes are selected), width; a single text box gets box-wide text formatting instead of
 // colour and width; a single math box also gets Graph and Compute; a single runnable code block gets Run. Hidden while a text box is
-// being edited (its editor has its own bar). Lock (nothing locked) / Unlock (anything locked) and Copy as image are always
+// being edited (its editor has its own bar) and while the selection is dragged (it comes back on release). Lock (nothing locked) / Unlock (anything locked) and Copy as image are always
 // offered; when every selected element is locked the buttons that would change them are disabled.
 import {
   AlignLeft,
@@ -44,6 +44,7 @@ import type { TKey } from "../i18n";
 import { worldToScreen } from "../canvas/camera";
 import { barClearance, selectionHandles } from "../canvas/toolInteractions";
 import { useFocusedEditor } from "../stores/focusedEditor";
+import { usePageTurnStore } from "../canvas/pageTurnStore";
 import { selectionBounds } from "../tools/lasso";
 import { isCover } from "../covers/cover";
 import CoverHistory from "../covers/CoverHistory";
@@ -699,7 +700,11 @@ export default function SelectionBar() {
   const editingId = ed((s) => s.editingId);
   const tool = ed((s) => s.tempTool ?? s.tool);
   const autoShapes = ed((s) => s.autoShapes);
-  const b = selection.size > 0 && !editingText ? selectionBounds(elements, selection) : null;
+  // A move, resize or rotate in progress: the bar would follow the pointer and hide what is dragged.
+  const dragging = ed((s) => s.dragging);
+  // The page is sliding away (a page turn): the bar would stay behind.
+  const turning = usePageTurnStore((s) => s.turns.has(ed));
+  const b = selection.size > 0 && !editingText && !dragging && !turning ? selectionBounds(elements, selection) : null;
   // The bar's real size (its buttons vary with the selection), measured after each render so it is
   // placed whole inside the pane.
   const barRef = useRef<HTMLDivElement>(null);
@@ -711,7 +716,7 @@ export default function SelectionBar() {
     const width = el.offsetWidth;
     const height = el.offsetHeight;
     setBarSize((cur) => (cur.width === width && cur.height === height ? cur : { width, height }));
-  }, [selection, elements, editingId, viewport.width]);
+  }, [selection, elements, editingId, viewport.width, dragging]);
   if (!b) return null;
   const s = ed.getState;
 
@@ -749,8 +754,10 @@ export default function SelectionBar() {
   const lockedCount = selected.filter((e) => !!e && isLocked(e)).length;
   /** Every selected element is locked: nothing here may change them. */
   const allLocked = lockedCount > 0 && lockedCount === selected.length;
-  // A copy sent from another page links back to it, while that page still exists.
-  const origin = selected.length === 1 && selected[0] ? liveOrigin(selected[0]) : null;
+  // A copy sent from another page links back to it, while that page still exists. Several copies share the button only when they all have the same origin page.
+  const origins = selected.map((e) => (e ? liveOrigin(e) : null));
+  const firstOrigin = origins[0];
+  const origin = firstOrigin && origins.every((o) => o?.pageId === firstOrigin.pageId) ? firstOrigin : null;
   const openOrigin = () => {
     if (selected[0]) void goToOrigin(selected[0]).then((r) => r === "gone" && showToast(t("selection.originGone")));
   };

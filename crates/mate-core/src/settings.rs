@@ -34,6 +34,17 @@ pub struct PenPreset {
     pub cover_shape: Option<String>,
 }
 
+/// A named toolbar arrangement and the side it sits on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InterfacePreset {
+    pub id: String,
+    pub name: String,
+    pub toolbar_layout: Option<ToolbarLayout>,
+    /// `"top" | "bottom" | "left" | "right"`.
+    pub toolbar_dock: String,
+}
+
 fn preset(id: &str, kind: &str, color: &str, width: f64) -> PenPreset {
     PenPreset {
         id: id.into(),
@@ -200,6 +211,8 @@ pub struct Settings {
     pub pen_barrel_button_action: String,
     pub pen_eraser_button_action: String,
     pub scroll_behavior: String,
+    /// How touch and the page keys turn pages: "swipe" (sideways) or "scroll" (vertical).
+    pub page_turn: String,
     pub pinch_to_zoom: bool,
     /// A finger that pans zooms in (×2) about the spot it double-taps.
     pub double_tap_zoom: bool,
@@ -258,6 +271,8 @@ pub struct Settings {
     pub toolbar_presets: Vec<PenPreset>,
     /// `None` = the built-in default for the platform; see `src/toolbar/layout.ts`.
     pub toolbar_layout: Option<ToolbarLayout>,
+    /// Named toolbar arrangements; empty until the user saves one.
+    pub interface_presets: Vec<InterfacePreset>,
     /// Named graph presets for every graph kind; empty until the user saves one.
     pub graph_presets: Vec<GraphPreset>,
     // Phase 5
@@ -335,6 +350,7 @@ impl Default for Settings {
             pen_barrel_button_action: s("eraser"),
             pen_eraser_button_action: s("eraser"),
             scroll_behavior: s("pan"),
+            page_turn: s("swipe"),
             pinch_to_zoom: true,
             double_tap_zoom: true,
             two_finger_double_tap_undo: true,
@@ -367,6 +383,7 @@ impl Default for Settings {
             custom_swatches: Vec::new(),
             toolbar_presets: default_toolbar_presets(),
             toolbar_layout: None,
+            interface_presets: Vec::new(),
             graph_presets: Vec::new(),
             keybindings: Vec::new(),
             onboarding_done: false,

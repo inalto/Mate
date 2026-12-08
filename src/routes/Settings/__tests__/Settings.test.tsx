@@ -161,6 +161,8 @@ describe("Settings rows", () => {
     expect(cfg().palmRejection).toBe("standard");
     fireEvent.change(screen.getByLabelText("Barrel button"), { target: { value: "lasso" } });
     expect(cfg().penBarrelButtonAction).toBe("lasso");
+    fireEvent.change(screen.getByLabelText("Page turn"), { target: { value: "scroll" } });
+    expect(cfg().pageTurn).toBe("scroll");
     fireEvent.change(screen.getByLabelText("Mouse wheel"), { target: { value: "zoom" } });
     expect(cfg().scrollBehavior).toBe("zoom");
     fireEvent.change(screen.getByLabelText("One finger"), { target: { value: "pan" } });

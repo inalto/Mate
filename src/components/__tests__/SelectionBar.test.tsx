@@ -24,6 +24,24 @@ const store = () => useEditorStore;
 describe("SelectionBar", () => {
   afterEach(cleanup);
 
+  it("hides_while_the_selection_is_dragged_and_returns_on_release", async () => {
+    useNotebookStore.setState({ loaded: true });
+    await useEditorStore.getState().loadPage("pg");
+    useEditorStore.setState({ viewport: { width: 1000, height: 800 } });
+    const s = () => useEditorStore.getState();
+    const id = s().addShape(
+      { shapeType: "rectangle", color: "#000000", fillColor: "transparent", width: 2, fillOpacity: 1 },
+      shapeFromDrag("rectangle", { x: 100, y: 200 }, { x: 300, y: 300 }, false),
+    )!;
+    s().select([id]);
+    render(<SelectionBar />);
+    expect(screen.queryByRole("toolbar")).not.toBeNull();
+    act(() => useEditorStore.setState({ dragging: true }));
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    act(() => useEditorStore.setState({ dragging: false }));
+    expect(screen.queryByRole("toolbar")).not.toBeNull();
+  });
+
   it("restyles_selected_shapes_fill_stroke_and_width", async () => {
     useNotebookStore.setState({ loaded: true });
     await useEditorStore.getState().loadPage("pg");
@@ -266,7 +284,7 @@ describe("SelectionBar align and math", () => {
       expect(openPage).toHaveBeenCalledWith("po");
     });
 
-    it("is_not_offered_without_an_origin_for_a_binned_origin_page_or_a_multi_selection", async () => {
+    it("is_not_offered_without_an_origin_or_for_a_binned_origin_page", async () => {
       await setup([sent("c"), sent("d"), el("plain", [[0, 0], [10, 0]])], [{ id: "po", deletedAt: "x" }]);
       useEditorStore.getState().select(["c"]);
       render(<SelectionBar />);
@@ -274,10 +292,28 @@ describe("SelectionBar align and math", () => {
       act(() => useNotebookStore.setState({ tree: { ...useNotebookStore.getState().tree, pages: [{ id: "po" }] as never } }));
       act(() => useEditorStore.getState().select(["plain"]));
       expect(screen.queryByRole("button", { name: "Go to origin" })).toBeNull(); // no origin
-      act(() => useEditorStore.getState().select(["c", "d"]));
-      expect(screen.queryByRole("button", { name: "Go to origin" })).toBeNull(); // two elements
       act(() => useEditorStore.getState().select(["c"]));
       expect(screen.getByRole("button", { name: "Go to origin" })).toBeTruthy();
+    });
+
+    it("go_to_origin_shows_for_several_elements_from_the_same_page", async () => {
+      const openPage = vi.fn();
+      useTabsStore.setState({ openPage });
+      await setup([sent("c"), sent("d")], [{ id: "po" }]);
+      useEditorStore.getState().select(["c", "d"]);
+      render(<SelectionBar />);
+      fireEvent.click(screen.getByRole("button", { name: "Go to origin" }));
+      expect(openPage).toHaveBeenCalledWith("po");
+    });
+
+    it("go_to_origin_hides_when_origins_differ_or_one_has_none", async () => {
+      const other = el("e", [[0, 0], [10, 0]], { content: { origin: { pageId: "other", elementId: "x" } } });
+      await setup([sent("c"), sent("d"), other, el("plain", [[0, 0], [10, 0]])], [{ id: "po" }, { id: "other" }]);
+      useEditorStore.getState().select(["c", "e"]);
+      render(<SelectionBar />);
+      expect(screen.queryByRole("button", { name: "Go to origin" })).toBeNull(); // origins on different pages
+      act(() => useEditorStore.getState().select(["c", "plain"]));
+      expect(screen.queryByRole("button", { name: "Go to origin" })).toBeNull(); // one element has no origin
     });
   });
 });

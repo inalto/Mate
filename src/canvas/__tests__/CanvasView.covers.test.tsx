@@ -169,6 +169,17 @@ describe("tap to peek on the canvas", () => {
     expect(s().elements.size).toBe(2);
   });
 
+  it("a_panning_fingers_tap_outside_the_selection_deselects", async () => {
+    fingersPan();
+    await mount();
+    act(() => s().select(["ink"]));
+    tap({ x: 160, y: 300 }, "touch", 1); // on the selected ink: it stays selected
+    expect([...s().selection]).toEqual(["ink"]);
+    await wait(450); // not the first half of a double tap
+    tap({ x: 500, y: 450 }, "touch", 2); // on empty paper
+    expect(s().selection.size).toBe(0);
+  });
+
   it("two taps of a panning finger on paper still zoom (control)", async () => {
     fingersPan();
     await mount();

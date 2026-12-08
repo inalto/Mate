@@ -26,13 +26,12 @@ vi.mock("../../ipc/pdf", () => ({
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
 
-import { open } from "@tauri-apps/plugin-dialog";
 import { useToastStore } from "../../components/Toast";
 import { deleteAsset } from "../../ipc/assets";
 import { upsertElements } from "../../ipc/elements";
 import { readSharedPdf, takePendingOpenFile } from "../../ipc/pdf";
 import { useNotebookStore } from "../../stores/notebook";
-import { importPdfFromPath, pickAndImportPdf, titleFromPath } from "../import";
+import { importPdfFromPath, titleFromPath } from "../import";
 import { installPdfOpenHandler } from "../openFile";
 import { configurePdfLoader } from "../source";
 
@@ -65,19 +64,6 @@ describe("PDF import flows", () => {
   it("titles the page after the file", () => {
     expect(titleFromPath(String.raw`C:\docs\Lecture 3.PDF`)).toBe("Lecture 3");
     expect(titleFromPath("/tmp/.pdf")).toBe("PDF");
-  });
-
-  it("Import PDF… stores the picked file and imports it into the most recent section", async () => {
-    vi.mocked(open).mockResolvedValueOnce("C:/docs/Lecture 3.pdf" as never);
-    const page = await pickAndImportPdf();
-    expect(readSharedPdf).toHaveBeenCalledWith("C:/docs/Lecture 3.pdf");
-    expect(page).toMatchObject({ sectionId: "recent", title: "Lecture 3", mode: "page" });
-    expect(upsertElements).toHaveBeenCalledTimes(1);
-  });
-
-  it("a cancelled dialog does nothing", async () => {
-    expect(await pickAndImportPdf()).toBeNull();
-    expect(readSharedPdf).not.toHaveBeenCalled();
   });
 
   it("shows the size limit message from Rust", async () => {

@@ -238,6 +238,11 @@
       "doubleTapZoom": "手指双击放大",
       "twoFingerUndo": "双指双击撤销",
       "centerPage": "页面始终水平居中",
+      "pageTurn": {
+        "label": "翻页",
+        "swipe": "左右滑动",
+        "scroll": "上下滚动"
+      },
       "mouseWheel": {
         "label": "鼠标滚轮",
         "pan": "平移页面",
@@ -730,6 +735,16 @@
     "reset": "恢复默认",
     "resetConfirm": "将工具栏恢复为默认布局？",
     "rowEmpty": "这里还没有内容",
+    "presets": {
+      "label": "预设",
+      "saveAs": "另存为预设…",
+      "name": "预设名称",
+      "save": "保存",
+      "rename": "重命名",
+      "delete": "删除",
+      "update": "用当前工具栏更新",
+      "empty": "还没有预设。先排好工具栏，再将它保存为预设。"
+    },
     "straightLines": "直线",
     "autoShapes": "自动规整图形",
     "ruler": "尺子",
@@ -910,7 +925,27 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
-    "recall": "回忆"
+    "recall": "回忆",
+    "importFolder": "导入文件夹…",
+    "select": {
+      "start": "选择",
+      "done": "完成",
+      "all": "全选",
+      "bar": "选择",
+      "count_other": "已选择 {{count}} 项",
+      "moveTitle_other": "将 {{count}} 项移动到…",
+      "export": "导出…",
+      "deleteTitle": "移到回收站？",
+      "deleteConfirm": "移到回收站",
+      "deleteBooks_other": "{{count}} 本笔记本",
+      "deleteFolders_other": "{{count}} 个文件夹",
+      "deleteBody_other": "{{what}}将移到回收站。你可以从回收站中恢复。",
+      "deleteFolderNote": "所选文件夹中的笔记本也会被删除。",
+      "exportTitle": "导出完成",
+      "exported_other": "已将 {{count}} 本笔记本导出到 {{dir}}。",
+      "exportFailed": "未导出：",
+      "toggle": "选择 {{title}}"
+    }
   },
   "export": {
     "failed": "导出失败：{{message}}",
@@ -980,6 +1015,7 @@
     "moveHandle": "移动",
     "sendTo": "发送到其他页面",
     "goToOrigin": "转到来源",
+    "goToOriginNamed": "前往来源：{{page}}",
     "originGone": "此元素的来源已不存在",
     "arrange": "排列 ▸",
     "align": "对齐 ▸",
@@ -1594,7 +1630,18 @@
     "noPages": "此 PDF 没有页面。",
     "imported": "已导入",
     "tooLarge": "PDF 超过 50 MiB。",
-    "importFailed": "无法导入该 PDF。"
+    "importFailed": "无法导入该 PDF。",
+    "batch": {
+      "title": "正在导入 PDF",
+      "progress": "{{done}} / {{total}}",
+      "cancelling": "将在此文件完成后停止…",
+      "done": "导入完成",
+      "created_other": "已创建 {{count}} 本笔记本。",
+      "failed": "未导入",
+      "notStarted_other": "由于你已取消，有 {{count}} 个文件未导入。",
+      "emptyFolder": "该文件夹中没有 PDF。",
+      "scanning": "正在查找 PDF…"
+    }
   },
   "table": {
     "label": "表格",

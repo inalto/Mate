@@ -29,6 +29,14 @@ export default function GesturesSection() {
       <ToggleRow k="twoFingerDoubleTapUndo" label={t("settings.gestures.twoFingerUndo")} />
       <ToggleRow k="centerPageHorizontally" label={t("settings.gestures.centerPage")} />
       <SelectRow
+        k="pageTurn"
+        label={t("settings.gestures.pageTurn.label")}
+        options={[
+          { value: "swipe", label: t("settings.gestures.pageTurn.swipe") },
+          { value: "scroll", label: t("settings.gestures.pageTurn.scroll") },
+        ]}
+      />
+      <SelectRow
         k="scrollBehavior"
         label={t("settings.gestures.mouseWheel.label")}
         options={[

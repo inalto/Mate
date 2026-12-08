@@ -9,8 +9,8 @@ const FOCUSABLE = "button:not([disabled])";
 interface Props {
   /** Dialog heading, e.g. "Move Algebra to…". */
   title: string;
-  /** Where the item is now (null: the root); shown as current and not offered. */
-  currentId: string | null;
+  /** Where the item is now (null: the root); shown as current and not offered. Undefined: several items in different places. */
+  currentId: string | null | undefined;
   /** Folders that may not be picked (a folder itself and its subfolders). */
   disabledIds?: ReadonlySet<string>;
   /** Moves the item; a rejection is shown in the dialog, which then stays open. */

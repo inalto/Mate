@@ -33,8 +33,12 @@ import { animateCamera, screenToWorld, worldToScreen, type Camera, type Vec2 } f
 import { applyWheel, DOUBLE_TAP_ZOOM_FACTOR, doubleTapFit, dragPan, fingerTapOf, gestureTapOf, isFingerDoubleTap, pinchCamera, SNAP_BACK_MS, TWO_FINGER_DOUBLE_TAP_PX, zoomBy, type FingerTap, type PinchStart } from "./gestures";
 import { createPointerAdapter, type PalmRejection } from "./input";
 import { cameraFlingApply, releaseVelocity, startFling } from "./momentum";
-import { canSwipeAt, detectSwipe, type SwipeSample } from "./pageSwipe";
-import { turnPage } from "../keys/editorCommands";
+import { canTurnAt, detectSwipe, type SwipeSample } from "./pageSwipe";
+import { axisOf, followOffset, pageDelta, turnEnds, TURN_RESISTANCE } from "./pageTurn";
+import { blankPreview, renderPagePreview } from "./pagePreview";
+import { completeTurn, returnTurn } from "./pageTurnRun";
+import { beginTurn, clearTurn, dragTurn, reducedMotion, setTurnImage, turnOf } from "./pageTurnStore";
+import { neighbourPage, turnAnchor, turnPage } from "../keys/editorCommands";
 import { SnapshotCache, type SnapshotContext } from "./snapshot";
 import { createInkSnap, drawSnapFlash, dwellSlopFor, inkSnapAllowed, snapShapeElement, SNAP_FLASH_MS, type InkSnap } from "./inkSnap";
 import { clampToRect, inRect, sheetRectAt } from "./pageBounds";
@@ -43,7 +47,8 @@ import type { Line } from "../ruler/pose";
 import { formatLength, lengthSnapUnits } from "../ruler/scale";
 import { createStrokeBuilder, strokeElement, type StrokeBuilder } from "./strokeCommit";
 import type { RecognizedShape } from "../shapes/recognize";
-import { createDismissPress, createToolController, HIT_SLOP_PX, hitTest, HOLD_SLOP_PX, pointerTool, TAP_MS } from "./toolInteractions";
+import { selectionBounds } from "../tools/lasso";
+import { createDismissPress, createToolController, HIT_SLOP_PX, hitTest, HOLD_SLOP_PX, pointerTool, rectContains, TAP_MS } from "./toolInteractions";
 import { createTutorInk } from "./tutorInk";
 import { consumeDismissDown, paneOfStore } from "../stores/tutor";
 import { useAiStatus } from "../tutor/aiStatus";
@@ -147,7 +152,67 @@ function createEngine(
   let pinchStart: PinchStart | null = null;
   /** The current touch pan, for swipe-to-turn: screen samples, camera at its start, and whether it
    * stayed a one-finger pan (a pinch or second finger rules it out). */
-  let swipe: { samples: SwipeSample[]; camera: Camera; oneFinger: boolean } | null = null;
+  let swipe: {
+    samples: SwipeSample[];
+    camera: Camera;
+    oneFinger: boolean;
+    /** The page follows this pan (a page turn): the camera rests, the offset is the turn's. */
+    following: boolean;
+    /** A second finger or a pinch ended the turn: this pan follows no more. */
+    turnDropped: boolean;
+    /** Sides whose neighbouring page picture was asked for. */
+    asked: Set<-1 | 1>;
+  } | null = null;
+
+  /** A second finger landed or a pinch started: the pan is no page turn, and a page that followed goes back. */
+  const dropTurn = (g: NonNullable<typeof swipe>) => {
+    g.oneFinger = false;
+    if (!g.following || g.turnDropped) return;
+    g.turnDropped = true;
+    g.following = false;
+    void returnTurn(store);
+  };
+
+  /**
+   * A one-finger pan past the sheet edge moves the whole page (a page turn that follows the finger).
+   * True while the pan is such a turn: the camera then stays where the pan found it.
+   */
+  const followTurn = (g: NonNullable<typeof swipe>): boolean => {
+    const s = st();
+    if (!s.page || s.page.mode !== "page" || s.presenting || !g.oneFinger || g.turnDropped || reducedMotion()) return false;
+    const running = turnOf(store);
+    if (running && !g.following) return false; // a turn started by a key is still sliding
+    const axis = axisOf(getSettings().pageTurn);
+    const first = g.samples[0];
+    const last = g.samples[g.samples.length - 1];
+    let offset = followOffset({ x: last.x - first.x, y: last.y - first.y }, axis, g.following);
+    const side = offset === 0 ? null : (Math.sign(offset) as -1 | 1);
+    // Only towards a sheet edge that was in view when the pan started.
+    if (side !== null && !canTurnAt(g.camera, s.page, s.viewport, side, axis, sheetStack(s))) offset = 0;
+    if (offset === 0) {
+      if (g.following) dragTurn(store, 0);
+      return g.following;
+    }
+    if (!g.following) {
+      g.following = true;
+      beginTurn(store, axis);
+    }
+    s.setCamera(clamp(g.camera));
+    const next = neighbourPage(pageDelta(offset));
+    // Before the first page there is nothing: the page gives a little and springs back.
+    if (!next) offset *= TURN_RESISTANCE;
+    else if (side !== null && !g.asked.has(side)) {
+      g.asked.add(side);
+      const theme = getSettings().theme;
+      const show = (image: HTMLCanvasElement) => {
+        if (swipe === g || (turnOf(store) ?? { phase: "follow" }).phase !== "follow") setTurnImage(store, image, side);
+      };
+      if (next === "new") show(blankPreview(s.page, s.viewport, s.camera.z, theme));
+      else void renderPagePreview(next, s.viewport, s.camera.z, turnAnchor(pageDelta(offset)), theme).then(show, () => {});
+    }
+    dragTurn(store, offset);
+    return true;
+  };
   /** Cancels a running pan fling. */
   let stopFling: (() => void) | null = null;
   /** The last one-finger tap of a panning finger (the first half of a double tap to zoom). */
@@ -717,20 +782,37 @@ function createEngine(
       onPanStart(at, timeStamp) {
         stopFling?.();
         stopFling = null;
-        swipe = { samples: [{ x: at.x, y: at.y, t: timeStamp }], camera: st().camera, oneFinger: true };
+        swipe = { samples: [{ x: at.x, y: at.y, t: timeStamp }], camera: st().camera, oneFinger: true, following: false, turnDropped: false, asked: new Set() };
       },
       onPan(dx, dy, info) {
         const s = st();
+        if (swipe) {
+          if (info.fingers > 1) dropTurn(swipe);
+          const last = swipe.samples[swipe.samples.length - 1];
+          swipe.samples.push({ x: last.x + dx, y: last.y + dy, t: info.timeStamp });
+          if (followTurn(swipe)) return;
+        }
         s.setCamera(dragPan(s.camera, dx, dy, clamp));
-        if (!swipe) return;
-        if (info.fingers > 1) swipe.oneFinger = false;
-        const last = swipe.samples[swipe.samples.length - 1];
-        swipe.samples.push({ x: last.x + dx, y: last.y + dy, t: info.timeStamp });
       },
       onPanEnd(end) {
         const g = swipe;
         swipe = null;
         const s = st();
+        if (g?.following) {
+          // The page followed the finger: it slides on to the neighbouring page, or back.
+          fingerTap = null;
+          twoFingerTap = null;
+          const turn = turnOf(store);
+          if (!turn || turn.phase !== "follow") return;
+          const last = g.samples[g.samples.length - 1];
+          const flick = detectSwipe([...g.samples, { x: last.x, y: last.y, t: end.timeStamp }], {}, turn.axis);
+          const delta = pageDelta(turn.offset);
+          const ok = !end.cancelled && !end.drewMeanwhile && turn.offset !== 0 && neighbourPage(delta) !== null;
+          if (ok && turnEnds(turn.offset, turn.axis === "x" ? s.viewport.width : s.viewport.height, flick) === "complete") {
+            void completeTurn(store, Math.sign(turn.offset) as -1 | 1, turn.axis === "x" ? s.viewport.width : s.viewport.height, () => turnPage(delta));
+          } else void returnTurn(store);
+          return;
+        }
         // A cancelled contact or one that rested while the pen wrote is never a page turn.
         if (!g || end.cancelled || end.drewMeanwhile || !s.page || s.presenting) {
           fingerTap = null;
@@ -755,6 +837,11 @@ function createEngine(
           return;
         }
         const tap = fingerTapOf(g.samples, end.timeStamp);
+        // A finger's tap outside the selection drops it (a text box being edited keeps its editor).
+        if (tap && s.selection.size > 0 && s.editingId === null) {
+          const b = selectionBounds(s.elements, s.selection);
+          if (!b || !rectContains(b, screenToWorld(s.camera, tap), HIT_SLOP_PX / s.camera.z)) s.select([]);
+        }
         // A finger's tap on a cover peeks under it (or covers it again); it starts no double-tap zoom.
         if (tap && s.tool !== "eraser" && s.tool !== "cursor" && s.tool !== "lasso") {
           const at = screenToWorld(s.camera, tap);
@@ -777,8 +864,9 @@ function createEngine(
         const last = g.samples[g.samples.length - 1];
         g.samples.push({ x: last.x, y: last.y, t: end.timeStamp });
         // A leftward swipe (-1) turns to the next page, a rightward one to the previous page.
-        const dir = detectSwipe(g.samples);
-        if (dir !== null && canSwipeAt(g.camera, s.page, s.viewport, dir, sheetStack(s))) {
+        const axis = axisOf(getSettings().pageTurn);
+        const dir = detectSwipe(g.samples, {}, axis);
+        if (dir !== null && canTurnAt(g.camera, s.page, s.viewport, dir, axis, sheetStack(s))) {
           void turnPage(dir === -1 ? 1 : -1);
           return;
         }
@@ -793,7 +881,7 @@ function createEngine(
         );
       },
       onPinch(g) {
-        if (swipe) swipe.oneFinger = false;
+        if (swipe) dropTurn(swipe);
         const s = st();
         if (g.phase === "start") pinchStart = { camera: s.camera, mid: g.mid, dist: g.dist };
         else if (g.phase === "end") pinchStart = null;
@@ -949,6 +1037,9 @@ function createEngine(
       disposed = true;
       stopFling?.();
       stopFling = null;
+      // The page went away under a finger that held it: nothing is left to follow.
+      if (turnOf(store)?.phase === "follow") clearTurn(store);
+      swipe = null;
       adapter();
       penInk.dispose();
       tools.dispose();

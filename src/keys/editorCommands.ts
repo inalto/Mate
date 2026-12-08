@@ -7,6 +7,11 @@ import { clampToPage } from "../stores/editor";
 import { getFocusedEditor } from "../stores/focusedEditor";
 import { useChromeStore } from "../stores/chrome";
 import { useNotebookStore } from "../stores/notebook";
+import { useSettingsStore } from "../stores/settings";
+import { axisOf } from "../canvas/pageTurn";
+import { renderPagePreview } from "../canvas/pagePreview";
+import { completeTurn } from "../canvas/pageTurnRun";
+import { beginTurn, reducedMotion, setTurnImage, turnOf } from "../canvas/pageTurnStore";
 import { focusedPageId, useTabsStore } from "../stores/tabs";
 import type { Page } from "../model/types";
 import type { ShortcutDispatch } from "./shortcuts";
@@ -82,13 +87,63 @@ export function stepPage(dir: -1 | 1): void {
   if (!cur) return;
   const order = sectionPageOrder(pages, cur.sectionId);
   const next = order[order.indexOf(cur.id) + dir];
-  if (next) openKeepingZoom(next);
+  if (next) openKeepingZoom(next, dir);
 }
 
+/** Longest wait (ms) for the neighbouring page's picture before a key's page turn starts to slide. */
+const SLIDE_PREVIEW_WAIT_MS = 120;
+
+/**
+ * `stepPage` for the page keys and the pedal: on a paper page the page slides away, along the axis
+ * of the page turn setting, and the neighbouring page comes in. Elsewhere, with reduced motion, or
+ * without a neighbour it is `stepPage`. A press while a turn is sliding does nothing.
+ */
+export function slidePage(dir: -1 | 1): void {
+  const store = getFocusedEditor();
+  const s = store.getState();
+  const next = neighbourPage(dir);
+  if (turnOf(store)) return;
+  if (!next || next === "new" || s.page?.mode !== "page" || s.presenting || reducedMotion()) {
+    stepPage(dir);
+    return;
+  }
+  const settings = useSettingsStore.getState().settings;
+  const axis = axisOf(settings.pageTurn);
+  const side = (dir === 1 ? -1 : 1) as -1 | 1; // the next page comes in as this one moves left or up
+  beginTurn(store, axis);
+  const preview = renderPagePreview(next, s.viewport, s.camera.z, turnAnchor(dir), settings.theme).then(
+    (image) => setTurnImage(store, image, side),
+    () => {},
+  );
+  // The slide waits a moment for the picture, then goes on over an empty view.
+  void Promise.race([preview, new Promise((r) => setTimeout(r, SLIDE_PREVIEW_WAIT_MS))]).then(() =>
+    completeTurn(store, side, axis === "x" ? s.viewport.width : s.viewport.height, () => stepPage(dir)),
+  );
+}
+
+/**
+ * The page a turn by `dir` from the focused page leads to: a page of its section, "new" after the
+ * last one (a swipe forward creates it), or null before the first.
+ */
+export function neighbourPage(dir: -1 | 1): Page | "new" | null {
+  const pages = useNotebookStore.getState().tree.pages;
+  const cur = pages.find((p) => p.id === focusedPageId(useTabsStore.getState()));
+  if (!cur) return null;
+  const order = sectionPageOrder(pages, cur.sectionId);
+  const id = order[order.indexOf(cur.id) + dir];
+  if (id) return pages.find((p) => p.id === id) ?? null;
+  return dir === 1 ? "new" : null;
+}
+
+/** Where a page reached by a turn of `dir` opens: at its end when vertical scrolling goes back, else at its top. */
+export const turnAnchor = (dir: -1 | 1): "top" | "bottom" =>
+  dir === -1 && useSettingsStore.getState().settings.pageTurn === "scroll" ? "bottom" : "top";
+
 /** Open `pageId` in the focused pane at the zoom that pane has now (page turns keep the zoom). */
-function openKeepingZoom(pageId: string): void {
+function openKeepingZoom(pageId: string, dir: -1 | 1): void {
   const editor = getFocusedEditor().getState();
-  editor.carryZoom(pageId, editor.camera.z);
+  if (turnAnchor(dir) === "bottom") editor.carryZoom(pageId, editor.camera.z, "bottom");
+  else editor.carryZoom(pageId, editor.camera.z);
   useTabsStore.getState().openPage(pageId);
 }
 
@@ -110,7 +165,7 @@ export async function turnPage(dir: -1 | 1): Promise<void> {
   const order = sectionPageOrder(nb.tree.pages, cur.sectionId);
   const next = order[order.indexOf(cur.id) + dir];
   if (next) {
-    openKeepingZoom(next);
+    openKeepingZoom(next, dir);
     return;
   }
   if (dir === -1) return;
@@ -118,7 +173,7 @@ export async function turnPage(dir: -1 | 1): Promise<void> {
   turning = true;
   try {
     const created = await nb.createPage(cur.sectionId, i18n.t("common.pageName", { n: count + 1 }));
-    if (focusedPageId(useTabsStore.getState()) === cur.id) openKeepingZoom(created.id);
+    if (focusedPageId(useTabsStore.getState()) === cur.id) openKeepingZoom(created.id, 1);
   } catch {
     /* create failed (store reports it); the swipe just does nothing */
   } finally {
@@ -158,7 +213,7 @@ function runChromeShortcut(action: string): boolean {
       return true;
     case "page.prev":
     case "page.next":
-      stepPage(action === "page.prev" ? -1 : 1);
+      slidePage(action === "page.prev" ? -1 : 1);
       return true;
     case "page.duplicate":
       if (pageId) void nb.duplicatePage(pageId);

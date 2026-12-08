@@ -19,6 +19,7 @@ vi.mock("../../ipc/notebook", () => ({
 vi.mock("../../ipc/settings", () => ({ getSettings: vi.fn(), patchSettings: vi.fn(async () => {}) }));
 
 import * as ipc from "../../ipc/notebook";
+import { useLibraryStore } from "../../stores/library";
 import { useNotebookStore } from "../../stores/notebook";
 import FolderView from "../FolderView";
 
@@ -32,6 +33,8 @@ const book = (id: string, title: string, bookshelfId?: string): Unit => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useLibraryStore.getState().setOpenFolder(null);
+  useLibraryStore.getState().clear();
   // Maths > Algebra > Linear > Matrices > Eigen; Physics at the root.
   useNotebookStore.setState({
     tree: {

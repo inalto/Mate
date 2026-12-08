@@ -187,6 +187,14 @@ export interface ToolbarLayout {
   known: string[];
 }
 
+/** A named toolbar arrangement and the side it sits on. */
+export interface InterfacePreset {
+  id: string;
+  name: string;
+  toolbarLayout: ToolbarLayout | null;
+  toolbarDock: "top" | "bottom" | "left" | "right";
+}
+
 export interface PenPreset {
   id: string;
   type: "pen" | "fountain-pen" | "highlighter" | "cover";
@@ -417,6 +425,8 @@ export interface Settings {
   penBarrelButtonAction: string;
   penEraserButtonAction: string;
   scrollBehavior: string;
+  /** How touch and the page keys turn pages: "swipe" (sideways) or "scroll" (vertical). */
+  pageTurn: string;
   pinchToZoom: boolean;
   /** A finger that pans zooms in (×2) about the spot it double-taps. */
   doubleTapZoom: boolean;
@@ -466,6 +476,8 @@ export interface Settings {
   toolbarPresets: PenPreset[];
   /** The user's toolbar arrangement; `null` = the built-in default for the platform (see `src/toolbar/layout.ts`). */
   toolbarLayout: ToolbarLayout | null;
+  /** Named toolbar arrangements (layout and side); empty until the user saves one. */
+  interfacePresets: InterfacePreset[];
   /** Named graph presets, all kinds (filtered per kind where shown). */
   graphPresets: GraphPreset[];
   /** Per-action key overrides; empty means all defaults. */

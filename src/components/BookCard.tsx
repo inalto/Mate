@@ -1,4 +1,4 @@
-import { DotsThree } from "@phosphor-icons/react";
+import { CheckCircle, DotsThree } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import { useChromeStore } from "../stores/chrome";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { thumbnailUrl, useThumbnailsReady } from "../ipc/thumbnails";
 import type { Unit } from "../model/types";
 import { isMobile } from "../platform";
 import { useImportStore } from "../stores/importStore";
+import { useLibraryStore } from "../stores/library";
 import { useNotebookStore } from "../stores/notebook";
 import MoveToFolderDialog from "./MoveToFolderDialog";
 import PracticeDialog from "./PracticeDialog";
@@ -35,7 +36,8 @@ export function coverColor(unit: Unit): string {
 
 type MenuMode = "closed" | "main" | "colour";
 
-export default function BookCard({ unit }: { unit: Unit }) {
+/** A book's card. `selectable` (the Library) lets it take part in the multi-selection. */
+export default function BookCard({ unit, selectable = false }: { unit: Unit; selectable?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const tree = useNotebookStore((s) => s.tree);
@@ -96,6 +98,17 @@ export default function BookCard({ unit }: { unit: Unit }) {
 
   const cardRef = useRef<HTMLDivElement>(null);
   useDismiss(cardRef, menu !== "closed", () => setMenu("closed"));
+  const selecting = useLibraryStore((s) => selectable && s.selecting);
+  const selected = useLibraryStore((s) => selectable && s.units.has(unit.id));
+
+  // Selection mode, Ctrl/Cmd+click and Shift+click select the book instead of opening it.
+  const onCover = (e: React.MouseEvent) => {
+    const lib = useLibraryStore.getState();
+    const item = { kind: "unit" as const, id: unit.id };
+    if (selectable && e.shiftKey) lib.selectRangeTo(item);
+    else if (selecting || (selectable && (e.ctrlKey || e.metaKey))) lib.toggle(item);
+    else open();
+  };
 
   const act = (fn: () => Promise<void>) => async () => {
     setMenu("closed");
@@ -103,14 +116,21 @@ export default function BookCard({ unit }: { unit: Unit }) {
   };
 
   return (
-    <div ref={cardRef} className="book-card" onContextMenu={(e) => { e.preventDefault(); setMenu("main"); }}>
+    <div
+      ref={cardRef}
+      className="book-card"
+      data-selected={selected || undefined}
+      onContextMenu={(e) => { e.preventDefault(); if (!selecting) setMenu("main"); }}
+    >
       <button
         type="button"
         className="book-cover"
         style={{ background: coverColor(unit) }}
-        aria-label={t("library.openBook", { title: unit.title })}
-        onClick={open}
+        aria-label={t(selecting ? "library.select.toggle" : "library.openBook", { title: unit.title })}
+        aria-pressed={selecting ? selected : undefined}
+        onClick={onCover}
       >
+        {selecting && <CheckCircle className="card-check" size={24} weight={selected ? "fill" : "regular"} aria-hidden />}
         {thumbsReady && cover && (
           <img className="book-cover-thumb" alt="" src={thumbnailUrl(cover.id, cover.thumbnailVersion)} />
         )}
@@ -132,15 +152,17 @@ export default function BookCard({ unit }: { unit: Unit }) {
       ) : (
         <div className="book-title">{unit.title}</div>
       )}
-      <button
-        type="button"
-        className="book-menu-btn"
-        aria-label={t("library.bookActions", { title: unit.title })}
-        onClick={() => setMenu(menu === "closed" ? "main" : "closed")}
-      >
-        <DotsThree size={18} weight="bold" />
-      </button>
-      {menu !== "closed" && (
+      {!selecting && (
+        <button
+          type="button"
+          className="book-menu-btn"
+          aria-label={t("library.bookActions", { title: unit.title })}
+          onClick={() => setMenu(menu === "closed" ? "main" : "closed")}
+        >
+          <DotsThree size={18} weight="bold" />
+        </button>
+      )}
+      {menu !== "closed" && !selecting && (
         <div className="menu" role="menu">
           {menu === "main" && (
             <>

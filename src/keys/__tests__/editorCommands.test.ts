@@ -8,8 +8,10 @@ import type { Page } from "../../model/types";
 import { useChromeStore } from "../../stores/chrome";
 import { useEditorStore } from "../../stores/editor";
 import { useNotebookStore } from "../../stores/notebook";
+import { useSettingsStore } from "../../stores/settings";
+import { turnOf, usePageTurnStore } from "../../canvas/pageTurnStore";
 import { useTabsStore } from "../../stores/tabs";
-import { runEditorShortcut, sectionPageOrder, stepPage, turnPage } from "../editorCommands";
+import { neighbourPage, runEditorShortcut, sectionPageOrder, stepPage, turnPage } from "../editorCommands";
 import i18n from "../../i18n";
 import { openPageInWindow } from "../windowBridge";
 
@@ -238,9 +240,74 @@ describe("page turns keep the zoom", () => {
     expect(spies.carryZoom).toHaveBeenCalledWith("a1", 1.75);
   });
 
+  it("scroll_mode_previous_page_opens_at_its_bottom", async () => {
+    useSettingsStore.setState((st) => ({ settings: { ...st.settings, pageTurn: "scroll" } }));
+    await turnPage(-1);
+    expect(spies.carryZoom).toHaveBeenCalledWith("a1", 1.75, "bottom");
+    useSettingsStore.setState((st) => ({ settings: { ...st.settings, pageTurn: "swipe" } }));
+  });
+
+  it("scroll_mode_next_page_opens_at_its_top", async () => {
+    useSettingsStore.setState((st) => ({ settings: { ...st.settings, pageTurn: "scroll" } }));
+    useTabsStore.getState().openPage("a");
+    await turnPage(1);
+    expect(spies.carryZoom).toHaveBeenCalledWith("a1", 1.75);
+    useSettingsStore.setState((st) => ({ settings: { ...st.settings, pageTurn: "swipe" } }));
+  });
+
+  it("neighbour_page_is_new_after_the_last_and_null_before_the_first", () => {
+    expect(neighbourPage(1)).toBe("new"); // "b" is the last page of s1
+    expect(neighbourPage(-1)).toMatchObject({ id: "a1" });
+    useTabsStore.getState().openPage("a");
+    expect(neighbourPage(-1)).toBeNull();
+    expect(neighbourPage(1)).toMatchObject({ id: "a1" });
+  });
+
   it("opening a page another way does not ask to carry it", () => {
     useTabsStore.getState().openPage("a");
     expect(spies.carryZoom).not.toHaveBeenCalled();
+  });
+});
+
+describe("slidePage (page keys and pedal)", () => {
+  const paper = () => useEditorStore.setState({ page: { id: "b", mode: "page", backgroundConfig: { type: "blank" } }, pageId: "b", loadedPageId: "b" } as never);
+  const settled = () => new Promise((r) => setTimeout(r, 200));
+
+  it("page_prev_slides_then_turns_on_a_paper_page", async () => {
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => cb(performance.now() + 10_000), 0));
+    paper();
+    runEditorShortcut("page.prev", {});
+    expect(focused()).toBe("b"); // the page slides first
+    expect(turnOf(useEditorStore)).toMatchObject({ axis: "x" });
+    await settled();
+    expect(focused()).toBe("a1");
+    usePageTurnStore.setState({ turns: new Map() });
+    vi.unstubAllGlobals();
+  });
+
+  it("a_second_press_while_sliding_is_ignored", async () => {
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => cb(performance.now() + 10_000), 0));
+    paper();
+    runEditorShortcut("page.prev", {});
+    runEditorShortcut("page.prev", {});
+    await settled();
+    expect(focused()).toBe("a1"); // one page, not two ("a" is before "a1")
+    usePageTurnStore.setState({ turns: new Map() });
+    vi.unstubAllGlobals();
+  });
+
+  it("without_a_paper_page_the_key_turns_at_once", () => {
+    useEditorStore.setState({ page: null } as never);
+    runEditorShortcut("page.prev", {});
+    expect(focused()).toBe("a1");
+    expect(turnOf(useEditorStore)).toBeNull();
+  });
+
+  it("the_last_page_has_nothing_to_slide_to", () => {
+    paper();
+    runEditorShortcut("page.next", {});
+    expect(focused()).toBe("b");
+    expect(turnOf(useEditorStore)).toBeNull();
   });
 });
 

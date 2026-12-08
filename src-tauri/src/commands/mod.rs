@@ -2,6 +2,9 @@ pub mod ai;
 pub mod archive;
 pub mod ask;
 pub mod assets;
+// Mobile has no folder picker: there only the tests use the export helpers.
+#[cfg_attr(mobile, allow(dead_code))]
+pub mod bulk_export;
 pub mod elements;
 pub mod export;
 pub mod haptics;
@@ -13,6 +16,7 @@ pub mod ipc_body;
 pub mod notebook;
 pub mod open_files;
 pub mod pdf;
+pub mod pdf_folder;
 pub mod platform;
 pub mod recall;
 pub mod recognition;

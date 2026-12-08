@@ -238,6 +238,11 @@
       "doubleTapZoom": "Double-toucher du doigt pour zoomer",
       "twoFingerUndo": "Double-toucher à deux doigts pour annuler",
       "centerPage": "Garder la page centrée horizontalement",
+      "pageTurn": {
+        "label": "Changement de page",
+        "swipe": "Balayage latéral",
+        "scroll": "Défilement vertical"
+      },
       "mouseWheel": {
         "label": "Molette de la souris",
         "pan": "Fait défiler la page",
@@ -733,6 +738,16 @@
     "reset": "Rétablir par défaut",
     "resetConfirm": "Remettre la barre d'outils dans sa disposition par défaut ?",
     "rowEmpty": "Rien ici pour le moment",
+    "presets": {
+      "label": "Préréglages",
+      "saveAs": "Enregistrer comme préréglage…",
+      "name": "Nom du préréglage",
+      "save": "Enregistrer",
+      "rename": "Renommer",
+      "delete": "Supprimer",
+      "update": "Mettre à jour avec la barre actuelle",
+      "empty": "Aucun préréglage pour l'instant. Organisez la barre, puis enregistrez-la comme préréglage."
+    },
     "straightLines": "Lignes droites",
     "autoShapes": "Formes parfaites",
     "ruler": "Règle",
@@ -913,7 +928,33 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
-    "recall": "Révision"
+    "recall": "Révision",
+    "importFolder": "Importer un dossier…",
+    "select": {
+      "start": "Sélectionner",
+      "done": "Terminé",
+      "all": "Tout sélectionner",
+      "bar": "Sélection",
+      "count_one": "{{count}} sélectionné",
+      "count_other": "{{count}} sélectionnés",
+      "moveTitle_one": "Déplacer {{count}} élément vers…",
+      "moveTitle_other": "Déplacer {{count}} éléments vers…",
+      "export": "Exporter…",
+      "deleteTitle": "Mettre à la corbeille ?",
+      "deleteConfirm": "Mettre à la corbeille",
+      "deleteBooks_one": "{{count}} cahier",
+      "deleteBooks_other": "{{count}} cahiers",
+      "deleteFolders_one": "{{count}} dossier",
+      "deleteFolders_other": "{{count}} dossiers",
+      "deleteBody_one": "{{what}} ira à la corbeille. Vous pourrez le restaurer depuis la Corbeille.",
+      "deleteBody_other": "{{what}} iront à la corbeille. Vous pourrez les restaurer depuis la Corbeille.",
+      "deleteFolderNote": "Les cahiers contenus dans les dossiers sélectionnés sont supprimés aussi.",
+      "exportTitle": "Exportation terminée",
+      "exported_one": "{{count}} cahier exporté dans {{dir}}.",
+      "exported_other": "{{count}} cahiers exportés dans {{dir}}.",
+      "exportFailed": "Non exportés :",
+      "toggle": "Sélectionner {{title}}"
+    }
   },
   "export": {
     "failed": "Échec de l'export : {{message}}",
@@ -983,6 +1024,7 @@
     "moveHandle": "Déplacer",
     "sendTo": "Envoyer vers une autre page",
     "goToOrigin": "Aller à l'origine",
+    "goToOriginNamed": "Aller à l'origine : {{page}}",
     "originGone": "L'origine de cet élément n'existe plus",
     "arrange": "Disposer ▸",
     "align": "Aligner ▸",
@@ -1609,7 +1651,20 @@
     "noPages": "Ce PDF ne contient aucune page.",
     "imported": "Importé",
     "tooLarge": "Le PDF dépasse 50 Mio.",
-    "importFailed": "Impossible d'importer ce PDF."
+    "importFailed": "Impossible d'importer ce PDF.",
+    "batch": {
+      "title": "Importation des PDF",
+      "progress": "{{done}} sur {{total}}",
+      "cancelling": "Arrêt après ce fichier…",
+      "done": "Importation terminée",
+      "created_one": "{{count}} cahier créé.",
+      "created_other": "{{count}} cahiers créés.",
+      "failed": "Non importés",
+      "notStarted_one": "{{count}} fichier n'a pas été importé car vous avez annulé.",
+      "notStarted_other": "{{count}} fichiers n'ont pas été importés car vous avez annulé.",
+      "emptyFolder": "Ce dossier ne contient aucun PDF.",
+      "scanning": "Recherche des PDF…"
+    }
   },
   "table": {
     "label": "Tableau",
