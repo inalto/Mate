@@ -1,6 +1,7 @@
 // The queue behind "Import PDF…" with several files and "Import folder…": PDFs become books one at
 // a time (pdf.js keeps few documents open), with progress, a cancel that lets the current file
-// finish, and a report of what was not imported. PdfBatchDialog shows it.
+// finish, and a report of what was not imported. PdfBatchDialog shows it. A `start` while a batch
+// runs or its dialog is still open is queued, never dropped: it begins when the dialog is closed.
 import { create } from "zustand";
 import { folderResolver, importPdfAsBook } from "../pdf/importBooks";
 
@@ -31,12 +32,17 @@ interface PdfBatchState {
   cancelling: boolean;
   /** The picked folder held no PDF. */
   emptyFolder: boolean;
-  /** Import `jobs` into folder `parentId` (null: the root). Ignored while an import runs. */
+  /**
+   * Import `jobs` into folder `parentId` (null: the root). While a batch runs or its dialog is open
+   * the request is queued (merged with the last queued one for the same folder) and begins once the
+   * dialog is closed; the promise then resolves at once.
+   */
   start(jobs: PdfJob[], parentId: string | null): Promise<void>;
   /** Stop after the current file. */
   cancel(): void;
-  /** Close the dialog (ignored while an import runs). */
+  /** Close the dialog (ignored while an import runs) and begin the next queued request, if any. */
   close(): void;
+  /** Back to idle; queued requests are dropped. */
   reset(): void;
 }
 
@@ -53,11 +59,23 @@ const initial = {
   emptyFolder: false,
 };
 
+interface QueuedBatch {
+  jobs: PdfJob[];
+  parentId: string | null;
+}
+let queued: QueuedBatch[] = [];
+
 export const usePdfBatchStore = create<PdfBatchState>((set, get) => ({
   ...initial,
 
   start: async (jobs, parentId) => {
-    if (get().open && get().stage === "running") return;
+    if (get().open) {
+      if (jobs.length === 0) return;
+      const last = queued[queued.length - 1];
+      if (last && last.parentId === parentId) last.jobs = [...last.jobs, ...jobs];
+      else queued.push({ jobs: [...jobs], parentId });
+      return;
+    }
     if (jobs.length === 0) {
       set({ ...initial, open: true, emptyFolder: true });
       return;
@@ -87,8 +105,14 @@ export const usePdfBatchStore = create<PdfBatchState>((set, get) => ({
   },
 
   close: () => {
-    if (get().stage !== "running") set({ ...initial });
+    if (get().stage === "running") return;
+    set({ ...initial });
+    const next = queued.shift();
+    if (next) void get().start(next.jobs, next.parentId);
   },
 
-  reset: () => set({ ...initial }),
+  reset: () => {
+    queued = [];
+    set({ ...initial });
+  },
 }));

@@ -1,11 +1,11 @@
-// PDFs as books: "Import PDF…" and "Import folder…" in the Library and on Home turn each PDF into a
-// new book (one section, one page holding the PDF) instead of a page in an existing book. A folder's
-// structure is mirrored as Library folders. The queue and its dialog live in stores/pdfBatch.
+// PDFs as books: "Import PDF…" (PDFs and zips) and "Import folder…" in the Library and on Home, and
+// PDFs/zips shared to the app, turn each PDF into a new book (one section, one page holding the PDF)
+// instead of a page in an existing book. A folder's or zip's structure is mirrored as Library folders. The queue and its dialog live in stores/pdfBatch.
 import { open } from "@tauri-apps/plugin-dialog";
 import { showToast } from "../components/Toast";
 import i18n from "../i18n";
 import { deleteAsset } from "../ipc/assets";
-import { listPdfFolder, readSharedPdf } from "../ipc/pdf";
+import { extractPdfZip, listPdfFolder, readSharedPdf } from "../ipc/pdf";
 import { pickFolder } from "../ipc/share";
 import type { Page } from "../model/types";
 import { useLibraryStore } from "../stores/library";
@@ -89,22 +89,54 @@ export function libraryDestination(): string | null {
   return id && useNotebookStore.getState().tree.bookshelves.some((b) => b.id === id) ? id : null;
 }
 
+export const isZipPath = (path: string): boolean => /\.zip$/i.test(path);
+
+const errorText = (err: unknown): string => (typeof err === "string" ? err : err instanceof Error ? err.message : String(err));
+
 /**
- * Library/Home "Import PDF…": one file is imported and opened; several run in the batch dialog.
- * The books go into folder `parentId` (null: the root).
+ * Turns received paths (`.pdf` and `.zip`, mixed) into batch jobs. A PDF is one book; a zip is
+ * unpacked and each PDF in it becomes a book in the zip's own folders. A zip that fails or holds no
+ * PDF is reported with a toast and skipped.
+ */
+export async function jobsForPaths(paths: string[]): Promise<PdfJob[]> {
+  const jobs: PdfJob[] = [];
+  let unpacking = false;
+  for (const path of paths) {
+    if (!isZipPath(path)) {
+      jobs.push({ path, name: titleFromPath(path), dirs: [] });
+      continue;
+    }
+    if (!unpacking) {
+      unpacking = true;
+      showToast(i18n.t("pdf.batch.unpacking"));
+    }
+    try {
+      const zip = await extractPdfZip(path);
+      if (zip.files.length === 0) showToast(i18n.t("pdf.batch.zipEmpty"));
+      for (const f of zip.files) jobs.push({ path: f.path, name: f.name, dirs: f.dirs });
+    } catch (err) {
+      showToast(errorText(err));
+    }
+  }
+  return jobs;
+}
+
+/**
+ * Library/Home "Import PDF…": one PDF is imported and opened; several files, or a zip, run in the
+ * batch dialog. The books go into folder `parentId` (null: the root).
  */
 export async function pickAndImportPdfBooks(parentId: string | null = null): Promise<void> {
   if (usePdfBatchStore.getState().stage === "running") return;
   let picked: string | string[] | null;
   try {
-    picked = await open({ multiple: true, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    picked = await open({ multiple: true, filters: [{ name: "PDF", extensions: ["pdf", "zip"] }] });
   } catch (err) {
     showToast(err instanceof Error ? err.message : String(err));
     return;
   }
   const paths = picked == null ? [] : Array.isArray(picked) ? picked : [picked];
   if (paths.length === 0) return;
-  if (paths.length === 1) {
+  if (paths.length === 1 && !isZipPath(paths[0])) {
     try {
       const page = await importPdfAsBook(paths[0], { folder: async () => parentId ?? undefined });
       navigateTo(`/edit/${page.id}`);
@@ -113,8 +145,8 @@ export async function pickAndImportPdfBooks(parentId: string | null = null): Pro
     }
     return;
   }
-  const jobs: PdfJob[] = paths.map((path) => ({ path, name: titleFromPath(path), dirs: [] }));
-  await usePdfBatchStore.getState().start(jobs, parentId);
+  const jobs = await jobsForPaths(paths);
+  if (jobs.length > 0) await usePdfBatchStore.getState().start(jobs, parentId);
 }
 
 /** Library "Import folder…" (desktop): every PDF in a picked folder and below, folders mirrored under `parentId`. */

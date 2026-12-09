@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Mate",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "identifier": "com.martinimultimedia.mate",
   "build": {
     "frontendDist": "../dist",
@@ -100,6 +100,15 @@
         "mimeType": "application/x-samsung-notes",
         "name": "Samsung Notes file",
         "description": "Samsung Notes file",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["zip"],
+        "mimeType": "application/zip",
+        "contentTypes": ["public.zip-archive"],
+        "name": "ZIP archive of PDFs",
+        "description": "ZIP archive of PDFs",
         "role": "Viewer",
         "rank": "Alternate"
       }

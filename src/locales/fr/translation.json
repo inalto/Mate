@@ -1663,7 +1663,9 @@
       "notStarted_one": "{{count}} fichier n'a pas été importé car vous avez annulé.",
       "notStarted_other": "{{count}} fichiers n'ont pas été importés car vous avez annulé.",
       "emptyFolder": "Ce dossier ne contient aucun PDF.",
-      "scanning": "Recherche des PDF…"
+      "scanning": "Recherche des PDF…",
+      "zipEmpty": "Cette archive ne contient aucun PDF.",
+      "unpacking": "Décompression de l'archive…"
     }
   },
   "table": {

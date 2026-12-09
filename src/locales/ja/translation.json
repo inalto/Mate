@@ -1640,7 +1640,9 @@
       "failed": "読み込めなかったファイル",
       "notStarted_other": "キャンセルしたため、{{count}} 個のファイルは読み込まれませんでした。",
       "emptyFolder": "このフォルダに PDF はありません。",
-      "scanning": "PDF を探しています…"
+      "scanning": "PDF を探しています…",
+      "zipEmpty": "このアーカイブに PDF はありません。",
+      "unpacking": "アーカイブを展開しています…"
     }
   },
   "table": {

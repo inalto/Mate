@@ -1663,7 +1663,9 @@
       "notStarted_one": "{{count}} Datei wurde nicht importiert, weil du abgebrochen hast.",
       "notStarted_other": "{{count}} Dateien wurden nicht importiert, weil du abgebrochen hast.",
       "emptyFolder": "In diesem Ordner sind keine PDFs.",
-      "scanning": "PDFs werden gesucht…"
+      "scanning": "PDFs werden gesucht…",
+      "zipEmpty": "Dieses Archiv enthält keine PDFs.",
+      "unpacking": "Archiv wird entpackt…"
     }
   },
   "table": {

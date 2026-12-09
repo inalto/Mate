@@ -82,11 +82,8 @@ pub fn run() {
       // Exports (mobile) wait in `exports/` for the share target; drop the ones a week old.
       commands::incoming::prune_incoming(&state.data_dir.join(export::EXPORTS_DIR), export::KEEP_EXPORTS);
       app.manage(state);
-      app.manage(pdf::PendingOpenFile::new(pdf::pdf_from_args(
-        std::env::args(),
-        &std::env::current_dir().unwrap_or_default(),
-      )));
       let cwd = std::env::current_dir().unwrap_or_default();
+      app.manage(pdf::PendingOpenFile::new(pdf::pdf_paths_from_args(std::env::args(), &cwd)));
       app.manage(open_files::PendingImportFiles::new(open_files::import_paths_from_args(std::env::args(), &cwd)));
       app.manage(import::ImportControl::default());
       app.manage(crate::windows::PageWindows::default());
@@ -163,7 +160,8 @@ pub fn run() {
       recording::recording_unfinished,
       pdf::read_shared_pdf,
       commands::pdf_folder::list_pdf_folder,
-      pdf::take_pending_open_file,
+      pdf::take_pending_open_files,
+      commands::pdf_zip::extract_pdf_zip,
       open_files::take_pending_import_files,
       import::sniff_import_files,
       import::import_files,

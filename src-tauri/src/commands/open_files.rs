@@ -6,7 +6,7 @@
 //! second instance forwarded by the single-instance plugin while running, or as `RunEvent::Opened`
 //! (macOS). Until the frontend asks (`take_pending_import_files`) the paths are parked; after that
 //! they are emitted as `import://file-opened`. This module is the one place that routes an opened
-//! path: `.pdf` goes to the existing PDF path, import extensions to the import dialog.
+//! path: `.pdf` and `.zip` go to the existing PDF path, import extensions to the import dialog.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -104,14 +104,14 @@ pub fn route_args(
     if paths.is_empty() { None } else { pending.offer(paths) }
 }
 
-/// Route the arguments forwarded by a second instance: the first PDF as before, and all import
-/// files together.
+/// Route the arguments forwarded by a second instance: every PDF and ZIP (one event each), and
+/// all import files together.
 #[cfg(desktop)] // A second instance exists on desktop only (single-instance plugin).
 pub fn args_opened(app: &AppHandle, argv: Vec<String>, cwd: &Path) {
-    if let Some(path) = pdf::pdf_from_args(argv.clone(), cwd)
-        && Path::new(&path).is_file()
-    {
-        pdf::file_opened(app, path);
+    if let Some(pending) = app.try_state::<pdf::PendingOpenFile>() {
+        for path in pdf::route_args(&pending, argv.clone(), cwd) {
+            let _ = app.emit(pdf::INCOMING_FILE_OPEN, path);
+        }
     }
     if let Some(pending) = app.try_state::<PendingImportFiles>()
         && let Some(event) = route_args(&pending, argv, cwd)

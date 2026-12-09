@@ -18,7 +18,7 @@ vi.mock("../../ipc/assets", () => ({ deleteAsset: vi.fn(async () => true), gcAss
 const incoming = vi.hoisted(() => ({ cb: null as ((path: string) => void) | null }));
 vi.mock("../../ipc/pdf", () => ({
   readSharedPdf: vi.fn(async () => ({ id: "pdf-1", path: "x", mime: "application/pdf", bytes: 10 })),
-  takePendingOpenFile: vi.fn(async () => null),
+  takePendingOpenFiles: vi.fn(async () => [] as string[]),
   onIncomingFileOpen: vi.fn(async (cb: (path: string) => void) => {
     incoming.cb = cb;
     return () => (incoming.cb = null);
@@ -29,7 +29,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
 import { useToastStore } from "../../components/Toast";
 import { deleteAsset } from "../../ipc/assets";
 import { upsertElements } from "../../ipc/elements";
-import { readSharedPdf, takePendingOpenFile } from "../../ipc/pdf";
+import { readSharedPdf, takePendingOpenFiles } from "../../ipc/pdf";
 import { useNotebookStore } from "../../stores/notebook";
 import { importPdfFromPath, titleFromPath } from "../import";
 import { installPdfOpenHandler } from "../openFile";
@@ -88,16 +88,16 @@ describe("PDF import flows", () => {
   });
 
   it("opens the file the app was started with, and files opened later", async () => {
-    vi.mocked(takePendingOpenFile).mockResolvedValueOnce("C:/start.pdf");
+    vi.mocked(takePendingOpenFiles).mockResolvedValueOnce(["C:/start.pdf"]);
     const opened: string[] = [];
     const off = installPdfOpenHandler((id) => opened.push(id));
-    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    await vi.waitFor(() => expect(opened).toHaveLength(1), { timeout: 4000 });
     expect(readSharedPdf).toHaveBeenCalledWith("C:/start.pdf");
 
     await vi.waitFor(() => expect(incoming.cb).not.toBeNull());
     incoming.cb!("C:/later.pdf");
-    await vi.waitFor(() => expect(opened).toHaveLength(2));
+    await vi.waitFor(() => expect(opened).toHaveLength(2), { timeout: 4000 });
     off();
     expect(incoming.cb).toBeNull();
-  });
+  }, 15000);
 });

@@ -58,6 +58,12 @@ fn is_hidden(name: &str, meta: &fs::Metadata) -> bool {
     name.starts_with('.')
 }
 
+/// The key names are sorted by within one folder: without regard to case. Shared with the ZIP
+/// listing ([`super::pdf_zip`]) so both import in the same order.
+pub(crate) fn name_order(name: &str) -> String {
+    name.to_lowercase()
+}
+
 /// Counts one more directory entry against [`MAX_FOLDER_ENTRIES`].
 fn spend(budget: &mut usize) -> Result<(), String> {
     *budget = budget.checked_sub(1).ok_or_else(|| TOO_MANY_ENTRIES.to_string())?;
@@ -95,8 +101,8 @@ fn walk(
             files.push((name, path));
         }
     }
-    files.sort_by_key(|(n, _)| n.to_lowercase());
-    subdirs.sort_by_key(|(n, _)| n.to_lowercase());
+    files.sort_by_key(|(n, _)| name_order(n));
+    subdirs.sort_by_key(|(n, _)| name_order(n));
     for (_, path) in files {
         if out.len() >= MAX_FOLDER_PDFS {
             return Err(TOO_MANY_PDFS.into());

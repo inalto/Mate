@@ -15,15 +15,16 @@ vi.mock("../../ipc/elements", () => ({
   upsertElements: vi.fn(async () => {}),
   deleteElements: vi.fn(async () => {}),
 }));
-vi.mock("../../ipc/pdf", () => ({ readSharedPdf: vi.fn(), listPdfFolder: vi.fn() }));
+vi.mock("../../ipc/pdf", () => ({ readSharedPdf: vi.fn(), listPdfFolder: vi.fn(), extractPdfZip: vi.fn() }));
 vi.mock("../../ipc/share", () => ({ pickFolder: vi.fn(async () => null) }));
 vi.mock("../../ipc/assets", () => ({ deleteAsset: vi.fn(async () => true), gcAssets: vi.fn(async () => {}), readAsset: vi.fn() }));
 vi.mock("../../ipc/settings", () => ({ getSettings: vi.fn(), patchSettings: vi.fn(async () => {}) }));
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { useToastStore } from "../../components/Toast";
+import i18n from "../../i18n";
 import { upsertBookshelf, upsertUnit } from "../../ipc/notebook";
-import { listPdfFolder, readSharedPdf } from "../../ipc/pdf";
+import { extractPdfZip, listPdfFolder, readSharedPdf } from "../../ipc/pdf";
 import { pickFolder } from "../../ipc/share";
 import type { Unit } from "../../model/types";
 import { setNavigator } from "../../stores/navigation";
@@ -79,6 +80,47 @@ describe("Import PDF…", () => {
     expect(usePdfBatchStore.getState()).toMatchObject({ open: true, stage: "done", created: 3 });
     expect(navigate).not.toHaveBeenCalled();
     expect(upsertBookshelf).not.toHaveBeenCalled();
+  });
+
+  it("the picker offers pdf and zip files", async () => {
+    await pickAndImportPdfBooks();
+    expect(vi.mocked(open).mock.calls[0][0]).toMatchObject({ filters: [{ name: "PDF", extensions: ["pdf", "zip"] }] });
+  });
+
+  it("a zip becomes books in folders mirroring the zip", async () => {
+    vi.mocked(open).mockResolvedValueOnce(["C:/d/GoodNotes.zip"] as never);
+    vi.mocked(extractPdfZip).mockResolvedValueOnce({
+      name: "GoodNotes",
+      files: [
+        { path: "T:/z/Diario.pdf", dirs: [], name: "Diario" },
+        { path: "T:/z/Uni/Fisica.pdf", dirs: ["Uni"], name: "Fisica" },
+      ],
+    });
+    await pickAndImportPdfBooks("f1");
+    expect(extractPdfZip).toHaveBeenCalledWith("C:/d/GoodNotes.zip");
+    const { bookshelves, units } = useNotebookStore.getState().tree;
+    expect(bookshelves.map((b) => [b.title, b.parentId])).toEqual([["Uni", "f1"]]);
+    expect(units.map((u) => [u.title, u.bookshelfId])).toEqual([
+      ["Diario", "f1"],
+      ["Fisica", bookshelves[0].id],
+    ]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("an empty zip says so and opens no dialog", async () => {
+    vi.mocked(open).mockResolvedValueOnce("C:/d/none.zip" as never);
+    vi.mocked(extractPdfZip).mockResolvedValueOnce({ name: "none", files: [] });
+    await pickAndImportPdfBooks();
+    expect(useToastStore.getState().message).toBe(i18n.t("pdf.batch.zipEmpty"));
+    expect(usePdfBatchStore.getState().open).toBe(false);
+  });
+
+  it("a zip that fails shows its sentence", async () => {
+    vi.mocked(open).mockResolvedValueOnce(["C:/d/bad.zip"] as never);
+    vi.mocked(extractPdfZip).mockRejectedValueOnce("This archive is damaged.");
+    await pickAndImportPdfBooks();
+    expect(useToastStore.getState().message).toBe("This archive is damaged.");
+    expect(usePdfBatchStore.getState().open).toBe(false);
   });
 });
 
