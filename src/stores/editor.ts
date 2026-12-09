@@ -466,6 +466,19 @@ export function openingCamera(page: Page, viewport: Viewport, stack: SheetStack,
   return clampCamera(opened, page, viewport, stack, z !== null && useSettingsStore.getState().settings.centerPageHorizontally);
 }
 
+/** Where each page was last left, for this run of the app: coming back to a book shows the same spot. */
+const leftAt = new Map<string, Camera>();
+const LEFT_AT_MAX = 300;
+function rememberCamera(pageId: string, camera: Camera): void {
+  leftAt.delete(pageId);
+  leftAt.set(pageId, camera);
+  if (leftAt.size > LEFT_AT_MAX) leftAt.delete(leftAt.keys().next().value!);
+}
+/** Forget where pages were left (tests). */
+export function forgetLeftCameras(): void {
+  leftAt.clear();
+}
+
 /** Sheet stack for the current state (page mode). */
 export function sheetStack(s: Pick<EditorState, "page" | "contentBottom">): SheetStack {
   const aspect = useSettingsStore.getState().settings.defaultPageAspectRatio;
@@ -766,6 +779,9 @@ export function createEditorStore(): EditorStore {
       const carried = zoomCarry?.pageId === pageId ? zoomCarry.z : null;
       const carriedAnchor = zoomCarry?.pageId === pageId ? zoomCarry.anchor : "top";
       zoomCarry = null;
+      // The page being left keeps its place (the camera from before a presentation, not a frame's).
+      const leaving = get();
+      if (leaving.loadedPageId) rememberCamera(leaving.loadedPageId, presentFrom?.camera ?? leaving.camera);
       const token = ++loadToken;
       const preset = defaultPreset();
       history.clear();
@@ -820,7 +836,10 @@ export function createEditorStore(): EditorStore {
         page: resolved,
         elements,
         contentBottom,
-        camera: openingCamera(resolved, viewport, stack, carried, carriedAnchor),
+        // A page turn (carried zoom) opens at the sheet's edge; any other open goes back to where the page was left.
+        camera: (carried === null && leftAt.has(pageId))
+          ? clampCamera(leftAt.get(pageId)!, resolved, viewport, stack)
+          : openingCamera(resolved, viewport, stack, carried, carriedAnchor),
         loadedPageId: pageId,
       });
       setPageFrames(pageId, els.filter(isFrame));

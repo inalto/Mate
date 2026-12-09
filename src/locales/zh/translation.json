@@ -1640,7 +1640,9 @@
       "failed": "未导入",
       "notStarted_other": "由于你已取消，有 {{count}} 个文件未导入。",
       "emptyFolder": "该文件夹中没有 PDF。",
-      "scanning": "正在查找 PDF…"
+      "scanning": "正在查找 PDF…",
+      "zipEmpty": "该压缩包中没有 PDF。",
+      "unpacking": "正在解压压缩包…"
     }
   },
   "table": {

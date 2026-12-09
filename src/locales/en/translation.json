@@ -1660,7 +1660,9 @@
       "notStarted_one": "{{count}} file was not imported because you cancelled.",
       "notStarted_other": "{{count}} files were not imported because you cancelled.",
       "emptyFolder": "There are no PDFs in that folder.",
-      "scanning": "Looking for PDFs…"
+      "scanning": "Looking for PDFs…",
+      "zipEmpty": "This archive holds no PDF.",
+      "unpacking": "Unpacking the archive…"
     }
   },
   "table": {

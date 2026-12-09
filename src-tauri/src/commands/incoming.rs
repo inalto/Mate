@@ -17,6 +17,10 @@ use super::open_files::is_import_path;
 /// bounded again by their own import limits.
 pub const MAX_INCOMING_BYTES: usize = mate_core::assets::MAX_ASSET_BYTES;
 
+/// Largest ZIP of PDFs accepted from another app (a GoodNotes folder export can be large). Such a
+/// file is copied or streamed to disk, never held in memory whole.
+pub const MAX_INCOMING_ZIP_BYTES: u64 = 1024 * 1024 * 1024;
+
 /// Folder under the data dir holding received files until they are imported.
 pub const INCOMING_DIR: &str = "incoming";
 
@@ -62,6 +66,25 @@ fn too_large() -> String {
     )
 }
 
+/// The error for a ZIP over [`MAX_INCOMING_ZIP_BYTES`].
+fn too_large_zip() -> String {
+    format!(
+        "ZIP files over {} MiB are not opened (max {MAX_INCOMING_ZIP_BYTES})",
+        MAX_INCOMING_ZIP_BYTES / (1024 * 1024)
+    )
+}
+
+/// True when `name` ends in `.zip` (case-insensitive).
+fn is_zip_name(name: &str) -> bool {
+    Path::new(name).extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+}
+
+/// The size limit for a received file stashed as `name`, and the error past it: a ZIP of PDFs
+/// may be up to [`MAX_INCOMING_ZIP_BYTES`], anything else [`MAX_INCOMING_BYTES`].
+fn limit_for(name: &str) -> (u64, fn() -> String) {
+    if is_zip_name(name) { (MAX_INCOMING_ZIP_BYTES, too_large_zip) } else { (MAX_INCOMING_BYTES as u64, too_large) }
+}
+
 /// Writes `bytes` to `dir/<uuid>/<sanitised name>` (creating the folders) and returns that path.
 /// The per-open folder keeps names unique while the file keeps the name the user sees in the
 /// import dialog and the book title. Refuses more than [`MAX_INCOMING_BYTES`].
@@ -79,12 +102,14 @@ pub fn stash_opened_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf
 
 /// Copies the local file `source` to `dir/<uuid>/<sanitised name>` (creating the folders) and
 /// returns that path; with `remove_source` the source is deleted once the copy succeeded (an iOS
-/// `Documents/Inbox` file). Refuses a file over [`MAX_INCOMING_BYTES`] from its metadata, before
-/// anything is read or created.
+/// `Documents/Inbox` file). Refuses a file over [`MAX_INCOMING_BYTES`] (over
+/// [`MAX_INCOMING_ZIP_BYTES`] when `name` is a `.zip`) from its metadata, before anything is read
+/// or created.
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 pub fn stash_local_file(dir: &Path, source: &Path, name: &str, remove_source: bool) -> Result<PathBuf, String> {
     let len = std::fs::metadata(source).map_err(|e| e.to_string())?.len();
-    if len > MAX_INCOMING_BYTES as u64 {
+    let (max, too_large) = limit_for(name);
+    if len > max {
         return Err(too_large());
     }
     let folder = dir.join(mate_core::model::new_id());
@@ -98,6 +123,76 @@ pub fn stash_local_file(dir: &Path, source: &Path, name: &str, remove_source: bo
         log::warn!("mate: could not remove {}: {e}", source.display());
     }
     Ok(path)
+}
+
+/// Whether a received file named after `uri_segment` may be a ZIP of PDFs: its name ends in
+/// `.zip`, or has no extension the router knows (the content decides).
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
+fn may_be_zip(uri_segment: &str) -> bool {
+    let name = segment_name(uri_segment);
+    is_zip_name(&name) || !(super::pdf::is_pdf_or_zip_path(&name) || is_import_path(&name))
+}
+
+/// The name for a received file too large to sniff in memory, which only a ZIP of PDFs may be:
+/// the segment's own name when it ends in `.zip`; with no known extension, the segment plus
+/// `.zip` when the file on disk is a zip holding a PDF and nothing that marks a Mate archive
+/// (`manifest.json`) or a notebook (`.pb`, `.plist`, `note.note` entries).
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
+fn large_zip_name(uri_segment: &str, file: &Path) -> Option<String> {
+    let name = segment_name(uri_segment);
+    if is_zip_name(&name) {
+        return Some(name);
+    }
+    if !may_be_zip(uri_segment) {
+        return None;
+    }
+    let archive = zip::ZipArchive::new(std::fs::File::open(file).ok()?).ok()?;
+    let lower: Vec<String> = archive.file_names().map(str::to_ascii_lowercase).collect();
+    let notebook = lower.iter().any(|n| n.ends_with(".pb") || n.ends_with(".plist") || n.ends_with("note.note"));
+    let has_pdf = lower.iter().any(|n| n.ends_with(".pdf"));
+    let pdf_zip = has_pdf && !notebook && archive.index_for_name("manifest.json").is_none();
+    pdf_zip.then(|| format!("{name}.zip"))
+}
+
+/// Streams a received file from `reader` into `dir/<uuid>/` and names it like [`name_for`],
+/// without ever holding more than `max_small` bytes in memory: a file of at most `max_small`
+/// bytes is read back and sniffed as before; a larger one is kept only when it is a ZIP of PDFs
+/// ([`large_zip_name`]) of at most `max_zip` bytes. On any error the folder is removed.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn stash_stream(
+    dir: &Path,
+    uri_segment: &str,
+    reader: impl std::io::Read,
+    max_small: usize,
+    max_zip: u64,
+) -> Result<PathBuf, String> {
+    let folder = dir.join(mate_core::model::new_id());
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let result = (|| {
+        let part = folder.join("receiving.part");
+        let mut out = std::fs::File::create(&part).map_err(|e| e.to_string())?;
+        // A name that rules out a zip needs no more than one byte past the general limit.
+        let limit = if may_be_zip(uri_segment) { max_zip } else { max_small as u64 };
+        let len = std::io::copy(&mut reader.take(limit + 1), &mut out).map_err(|e| e.to_string())?;
+        drop(out);
+        let name = if len <= max_small as u64 {
+            let bytes = std::fs::read(&part).map_err(|e| e.to_string())?;
+            name_for(uri_segment, &bytes).ok_or("not a file Mate opens")?
+        } else if !may_be_zip(uri_segment) {
+            return Err(too_large());
+        } else if len > max_zip {
+            return Err(too_large_zip());
+        } else {
+            large_zip_name(uri_segment, &part).ok_or_else(too_large)?
+        };
+        let path = folder.join(name);
+        std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+        Ok(path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+    result
 }
 
 /// When an entry of `incoming/` was last touched: a file's mtime; for a per-open folder the
@@ -140,15 +235,30 @@ pub fn prune_incoming(dir: &Path, older_than: Duration) -> usize {
 
 /// The name to stash a received file under: the last segment of its URI (percent-decoded, last
 /// path component), sanitised; when that has no extension the router knows, the extension
-/// matching the content is appended. `None` when the content is nothing Mate opens.
+/// matching the content is appended. `None` when the content is nothing Mate opens. `bytes` is
+/// the whole file.
 #[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
 pub fn name_for(uri_segment: &str, bytes: &[u8]) -> Option<String> {
+    name_with(uri_segment, bytes, true)
+}
+
+/// [`name_for`], told whether `bytes` is the whole file (`complete`) or only its head.
+fn name_with(uri_segment: &str, bytes: &[u8], complete: bool) -> Option<String> {
     let name = segment_name(uri_segment);
-    let is_pdf = Path::new(&name).extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-    if is_pdf || is_import_path(&name) {
+    if super::pdf::is_pdf_or_zip_path(&name) || is_import_path(&name) {
         return Some(name);
     }
-    sniff_extension(bytes).map(|ext| format!("{name}.{ext}"))
+    sniff_extension(bytes, complete).map(|ext| format!("{name}.{ext}"))
+}
+
+/// The name for the local file `path` named `file_name`, of which `head` was read (`complete`
+/// when that is the whole file). A head-only zip with no known extension is a ZIP of PDFs only
+/// when the archive on disk says so ([`large_zip_name`]); otherwise it is nothing Mate opens.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+fn local_name_for(file_name: &str, head: &[u8], complete: bool, path: &Path) -> Option<String> {
+    name_with(file_name, head, complete).or_else(|| {
+        if !complete && head.starts_with(b"PK\x03\x04") { large_zip_name(file_name, path) } else { None }
+    })
 }
 
 /// The last segment of a URI as a file name: percent-decoded, last path component, sanitised.
@@ -260,8 +370,12 @@ fn last_segment(url: &tauri::Url) -> &str {
     url.path_segments().and_then(|mut s| s.rfind(|p| !p.is_empty())).unwrap_or("")
 }
 
-/// The extension of the format `bytes` holds, among those the router opens.
-fn sniff_extension(bytes: &[u8]) -> Option<&'static str> {
+/// The extension of the format `bytes` holds, among those the router opens. A zip is a Mate
+/// archive when it has a root `manifest.json`, else a notebook when the import sniffing knows it
+/// (GoodNotes, Notability, Freenotes and Samsung Notes are zips too), else a ZIP of PDFs. A ZIP
+/// of PDFs is only named from `bytes` when they are the whole file (`complete`): the head of a
+/// large file lacks the central directory, so a Mate archive or notebook cannot be ruled out.
+fn sniff_extension(bytes: &[u8], complete: bool) -> Option<&'static str> {
     use mate_core::import::{CAB_MAGIC, ImportSource, ONE_MAGIC};
     if bytes.starts_with(b"%PDF") {
         return Some("pdf");
@@ -278,12 +392,15 @@ fn sniff_extension(bytes: &[u8]) -> Option<&'static str> {
     {
         return Some("mate");
     }
-    match mate_core::import::sniff(bytes, "file").ok()? {
-        ImportSource::GoodNotes => Some("goodnotes"),
-        ImportSource::Notability => Some("note"),
-        ImportSource::OneNote => Some("one"),
-        ImportSource::Freenotes => Some("freenotes"),
-        ImportSource::SamsungNotes => Some("sdocx"),
+    match mate_core::import::sniff(bytes, "file") {
+        Ok(ImportSource::GoodNotes) => Some("goodnotes"),
+        Ok(ImportSource::Notability) => Some("note"),
+        Ok(ImportSource::OneNote) => Some("one"),
+        Ok(ImportSource::Freenotes) => Some("freenotes"),
+        Ok(ImportSource::SamsungNotes) => Some("sdocx"),
+        // A local file header: a zip with at least one entry (an empty one holds no PDF).
+        Err(_) if complete && bytes.starts_with(b"PK\x03\x04") => Some("zip"),
+        Err(_) => None,
     }
 }
 
@@ -352,23 +469,43 @@ fn receive_local(app: &tauri::AppHandle, path: &Path) -> Result<PathBuf, String>
     let mut head = Vec::new();
     std::fs::File::open(path)
         .map_err(|e| e.to_string())?
-        .take(HEAD)
+        .take(HEAD + 1)
         .read_to_end(&mut head)
         .map_err(|e| e.to_string())?;
+    let complete = head.len() as u64 <= HEAD;
     let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let name = name_for(&file_name, &head).ok_or("not a file Mate opens")?;
+    let name = local_name_for(&file_name, &head, complete, path).ok_or("not a file Mate opens")?;
     let dir = app.state::<crate::state::AppState>().data_dir.join(INCOMING_DIR);
     stash_local_file(&dir, path, &name, is_inbox_file(path))
 }
 
-/// Reads `url` through the fs plugin (a file descriptor from the content resolver) and stashes it.
+/// Streams `url` through the fs plugin (a file descriptor from the content resolver) into a stash
+/// file, so a large ZIP of PDFs is never held in memory (see [`stash_stream`]).
 #[cfg(target_os = "android")]
 fn receive(app: &tauri::AppHandle, url: &tauri::Url) -> Result<PathBuf, String> {
     use tauri::Manager;
-    let bytes = read_content_uri(app, url)?;
-    let name = name_for(last_segment(url), &bytes).ok_or("not a file Mate opens")?;
+    let segment = last_segment(url);
+    let file = open_content_uri(app, url)?;
+    // Refuse an oversized file from its size before copying it, when the resolver reports one.
+    if let Ok(len) = file.metadata().map(|m| m.len()) {
+        if len > MAX_INCOMING_ZIP_BYTES {
+            return Err(too_large_zip());
+        }
+        if len > MAX_INCOMING_BYTES as u64 && !may_be_zip(segment) {
+            return Err(too_large());
+        }
+    }
     let dir = app.state::<crate::state::AppState>().data_dir.join(INCOMING_DIR);
-    stash_opened_file(&dir, &name, &bytes)
+    stash_stream(&dir, segment, file, MAX_INCOMING_BYTES, MAX_INCOMING_ZIP_BYTES)
+}
+
+/// Opens a `content://` URI for reading through the fs plugin. Blocking.
+#[cfg(target_os = "android")]
+fn open_content_uri(app: &tauri::AppHandle, url: &tauri::Url) -> Result<std::fs::File, String> {
+    use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    app.fs().open(FilePath::Url(url.clone()), opts).map_err(|e| e.to_string())
 }
 
 /// The bytes behind a `content://` URI, through the fs plugin; refuses more than
@@ -376,11 +513,7 @@ fn receive(app: &tauri::AppHandle, url: &tauri::Url) -> Result<PathBuf, String> 
 #[cfg(target_os = "android")]
 fn read_content_uri(app: &tauri::AppHandle, url: &tauri::Url) -> Result<Vec<u8>, String> {
     use std::io::Read;
-    use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
-
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    let file = app.fs().open(FilePath::Url(url.clone()), opts).map_err(|e| e.to_string())?;
+    let file = open_content_uri(app, url)?;
     // The content resolver usually hands back a real file descriptor with a size: refuse an
     // oversized file before reading it. A pipe reports 0 and is bounded by `take` below.
     if file.metadata().is_ok_and(|m| m.len() > MAX_INCOMING_BYTES as u64) {
@@ -627,10 +760,132 @@ mod tests {
 
     /// A zip carrying a `manifest.json`, as a Mate archive does.
     fn mate_archive() -> Vec<u8> {
+        zip_of(&[("manifest.json", r#"{"format":"mate-archive"}"#)])
+    }
+
+    /// A zip holding `entries`.
+    fn zip_of(entries: &[(&str, &str)]) -> Vec<u8> {
         use std::io::Write;
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        zip.start_file("manifest.json", zip::write::SimpleFileOptions::default()).unwrap();
-        zip.write_all(br#"{"format":"mate-archive"}"#).unwrap();
+        for (name, bytes) in entries {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(bytes.as_bytes()).unwrap();
+        }
         zip.finish().unwrap().into_inner()
+    }
+
+    fn pdf_zip() -> Vec<u8> {
+        zip_of(&[("Uni/a.pdf", "%PDF-1.7"), ("b.pdf", "%PDF-1.7")])
+    }
+
+    #[test]
+    fn a_zip_of_pdfs_is_named_zip_and_notebooks_keep_winning() {
+        assert_eq!(name_for("Export%20Uni.ZIP", b"anything").as_deref(), Some("Export_Uni.ZIP"));
+        assert_eq!(name_for("34", &pdf_zip()).as_deref(), Some("34.zip"));
+        assert_eq!(name_for("34", &mate_archive()).as_deref(), Some("34.mate"));
+        let goodnotes = zip_of(&[("index.notes.pb", "x"), ("attachments/a.pdf", "%PDF")]);
+        assert_eq!(name_for("34", &goodnotes).as_deref(), Some("34.goodnotes"));
+    }
+
+    #[test]
+    fn a_head_only_zip_is_not_named_zip_by_sniffing_alone() {
+        let zip = pdf_zip();
+        // Complete non-notebook zip bytes are a ZIP of PDFs; only their head is not.
+        assert_eq!(name_with("34", &zip, true).as_deref(), Some("34.zip"));
+        assert_eq!(name_with("34", &zip[..20], false), None);
+        let d = temp("local-name");
+        // The head of a large file: the archive on disk decides.
+        let pdfs = d.join("34");
+        fs::write(&pdfs, &zip).unwrap();
+        assert_eq!(local_name_for("34", &zip[..20], false, &pdfs).as_deref(), Some("34.zip"));
+        let mate = d.join("35");
+        fs::write(&mate, mate_archive()).unwrap();
+        assert_eq!(local_name_for("35", &mate_archive()[..20], false, &mate), None);
+        let gn = zip_of(&[("index.notes.pb", "x"), ("attachments/a.pdf", "%PDF")]);
+        let notebook = d.join("36");
+        fs::write(&notebook, &gn).unwrap();
+        assert_eq!(local_name_for("36", &gn[..20], false, &notebook), None);
+        // A complete file is sniffed as before; a known extension is kept.
+        assert_eq!(local_name_for("37", &mate_archive(), true, &mate).as_deref(), Some("37.mate"));
+        assert_eq!(local_name_for("x.goodnotes", b"PK\x03\x04", false, &mate).as_deref(), Some("x.goodnotes"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn stash_stream_reads_little_of_a_file_that_cannot_be_a_zip() {
+        use std::io::Read;
+        /// Counts the bytes read through it.
+        struct Counting<'a>(&'a [u8], usize);
+        impl Read for Counting<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let n = self.0.read(buf)?;
+                self.1 += n;
+                Ok(n)
+            }
+        }
+        let d = temp("stream-not-zip");
+        let big = vec![b'%'; 100_000];
+        let mut r = Counting(&big, 0);
+        assert_eq!(stash_stream(&d, "big.pdf", &mut r, 10, 1_000_000).unwrap_err(), too_large());
+        assert_eq!(r.1, 11, "only max_small + 1 bytes are read");
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_zip_gets_the_larger_limit() {
+        assert_eq!(limit_for("Export.zip").0, MAX_INCOMING_ZIP_BYTES);
+        assert_eq!(limit_for("Export.ZIP").1(), too_large_zip());
+        assert_eq!(limit_for("a.pdf").0, MAX_INCOMING_BYTES as u64);
+        assert_eq!(limit_for("a.goodnotes").1(), too_large());
+        assert!(MAX_INCOMING_ZIP_BYTES > MAX_INCOMING_BYTES as u64);
+    }
+
+    #[test]
+    fn stash_local_copies_a_zip_over_the_general_limit_check() {
+        let d = temp("stash-local-zip");
+        let src = d.join("Export.zip");
+        fs::write(&src, pdf_zip()).unwrap();
+        let p = stash_local_file(&d.join(INCOMING_DIR), &src, "Export.zip", false).unwrap();
+        assert_eq!(fs::read(&p).unwrap(), pdf_zip());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn stash_stream_sniffs_a_small_file_like_before() {
+        let d = temp("stream-small");
+        let dir = d.join(INCOMING_DIR);
+        let p = stash_stream(&dir, "msf%3A7", &b"%PDF-1.7 x"[..], 100, 1000).unwrap();
+        assert_eq!(p.file_name().unwrap().to_string_lossy(), "msf_7.pdf");
+        assert_eq!(fs::read(&p).unwrap(), b"%PDF-1.7 x");
+        assert_eq!(p.parent().unwrap().parent().unwrap(), dir);
+        let p = stash_stream(&dir, "7", &pdf_zip()[..], 10_000, 100_000).unwrap();
+        assert_eq!(p.file_name().unwrap().to_string_lossy(), "7.zip");
+        assert!(stash_stream(&dir, "7", &b"hello"[..], 100, 1000).is_err());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "a refused file leaves no folder");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn stash_stream_keeps_a_large_zip_of_pdfs_only() {
+        let d = temp("stream-large");
+        let dir = d.join(INCOMING_DIR);
+        let zip = pdf_zip();
+        let small = 10; // the zip is "large" from here on
+        let p = stash_stream(&dir, "Export.zip", &zip[..], small, 100_000).unwrap();
+        assert_eq!(p.file_name().unwrap().to_string_lossy(), "Export.zip");
+        assert_eq!(fs::read(&p).unwrap(), zip);
+        let p = stash_stream(&dir, "msf%3A9", &zip[..], small, 100_000).unwrap();
+        assert_eq!(p.file_name().unwrap().to_string_lossy(), "msf_9.zip");
+        // Over the zip limit, a large non-zip, a large notebook or Mate archive: refused.
+        let err = stash_stream(&dir, "Export.zip", &zip[..], small, 20).unwrap_err();
+        assert_eq!(err, too_large_zip());
+        assert_eq!(stash_stream(&dir, "big.pdf", &zip[..], small, 100_000).unwrap_err(), too_large());
+        assert_eq!(stash_stream(&dir, "9", &vec![0u8; 100][..], small, 100_000).unwrap_err(), too_large());
+        let goodnotes = zip_of(&[("index.notes.pb", "x"), ("attachments/a.pdf", "%PDF")]);
+        assert!(stash_stream(&dir, "9", &goodnotes[..], small, 100_000).is_err());
+        assert!(stash_stream(&dir, "9", &mate_archive()[..], small, 100_000).is_err());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "refused files leave no folder");
+        let _ = fs::remove_dir_all(&d);
     }
 }

@@ -1660,7 +1660,9 @@
       "notStarted_one": "{{count}} file non è stato importato perché hai annullato.",
       "notStarted_other": "{{count}} file non sono stati importati perché hai annullato.",
       "emptyFolder": "In quella cartella non ci sono PDF.",
-      "scanning": "Cerco i PDF…"
+      "scanning": "Cerco i PDF…",
+      "zipEmpty": "Questo archivio non contiene PDF.",
+      "unpacking": "Estrazione dell'archivio…"
     }
   },
   "table": {

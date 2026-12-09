@@ -1663,7 +1663,9 @@
       "notStarted_one": "{{count}} archivo no se importó porque cancelaste.",
       "notStarted_other": "{{count}} archivos no se importaron porque cancelaste.",
       "emptyFolder": "No hay ningún PDF en esa carpeta.",
-      "scanning": "Buscando PDF…"
+      "scanning": "Buscando PDF…",
+      "zipEmpty": "Este archivo no contiene ningún PDF.",
+      "unpacking": "Descomprimiendo el archivo…"
     }
   },
   "table": {

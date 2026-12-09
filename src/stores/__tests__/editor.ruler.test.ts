@@ -9,7 +9,7 @@ vi.mock("../../ipc/elements", () => ({ loadElements: vi.fn(async () => loaded.el
 vi.mock("../../ipc/settings", () => ({ getSettings: vi.fn(), patchSettings: vi.fn(async () => {}) }));
 
 import { visibleSpan } from "../../ruler/pose";
-import { createEditorStore, type EditorStore } from "../editor";
+import { createEditorStore, forgetLeftCameras, type EditorStore } from "../editor";
 import { useNotebookStore } from "../notebook";
 
 let store: EditorStore;
@@ -17,6 +17,7 @@ const s = () => store.getState();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  forgetLeftCameras();
   store = createEditorStore();
   s().setViewport({ width: 800, height: 600 });
 });
@@ -29,12 +30,13 @@ describe("carryZoom", () => {
     expect(s().camera.z).toBe(2);
   });
 
-  it("is one-shot: a later load of the same page is back to the usual camera", async () => {
+  it("is one-shot: a later load of the same page opens where it was left, not at the carried zoom", async () => {
     useNotebookStore.setState({ loaded: true });
     s().carryZoom("pg", 2);
     await s().loadPage("pg");
+    s().setCamera({ ...s().camera, z: 1.25 });
     await s().loadPage("pg");
-    expect(s().camera.z).toBe(1);
+    expect(s().camera.z).toBe(1.25);
   });
 
   it("a request for another page is ignored and dropped", async () => {

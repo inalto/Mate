@@ -83,7 +83,7 @@ describe("pdf batch", () => {
     expect(usePdfBatchStore.getState()).toMatchObject({ stage: "done", created: 1, notStarted: 3, cancelling: false });
   });
 
-  it("a_second_start_while_running_is_ignored", async () => {
+  it("a_start_while_running_is_queued_and_begins_after_close", async () => {
     const first = deferred<Page>();
     vi.mocked(importPdfAsBook).mockImplementationOnce(() => first.promise);
     const run = usePdfBatchStore.getState().start([job("a")], null);
@@ -95,7 +95,38 @@ describe("pdf batch", () => {
     first.resolve(page);
     await run;
     expect(importPdfAsBook).toHaveBeenCalledTimes(1);
+    // the dialog is still open with its report: nothing began yet
+    expect(usePdfBatchStore.getState()).toMatchObject({ stage: "done", total: 1 });
     usePdfBatchStore.getState().close();
+    await tick();
+    expect(importPdfAsBook).toHaveBeenCalledTimes(3);
+    expect(usePdfBatchStore.getState()).toMatchObject({ open: true, stage: "done", total: 2, created: 2 });
+    usePdfBatchStore.getState().close();
+    expect(usePdfBatchStore.getState().open).toBe(false);
+  });
+
+  it("queued_requests_for_one_folder_merge_and_others_follow", async () => {
+    await usePdfBatchStore.getState().start([job("a")], null);
+    await usePdfBatchStore.getState().start([job("b")], null);
+    await usePdfBatchStore.getState().start([job("c")], null);
+    await usePdfBatchStore.getState().start([job("d")], "f1");
+    usePdfBatchStore.getState().close();
+    await tick();
+    expect(usePdfBatchStore.getState()).toMatchObject({ total: 2, created: 2 });
+    expect(folderResolver).toHaveBeenLastCalledWith(null);
+    usePdfBatchStore.getState().close();
+    await tick();
+    expect(usePdfBatchStore.getState()).toMatchObject({ total: 1, created: 1 });
+    expect(folderResolver).toHaveBeenLastCalledWith("f1");
+  });
+
+  it("reset_clears_the_queue", async () => {
+    await usePdfBatchStore.getState().start([job("a")], null);
+    await usePdfBatchStore.getState().start([job("b")], null);
+    usePdfBatchStore.getState().reset();
+    usePdfBatchStore.getState().close();
+    await tick();
+    expect(importPdfAsBook).toHaveBeenCalledTimes(1);
     expect(usePdfBatchStore.getState().open).toBe(false);
   });
 

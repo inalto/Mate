@@ -12,5 +12,92 @@
         "zoomHotkeysEnabled": true
       }
     ]
+  },
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": [
+          "pdf"
+        ],
+        "mimeType": "application/pdf",
+        "contentTypes": [
+          "com.adobe.pdf"
+        ],
+        "name": "PDF document",
+        "description": "PDF document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "mate"
+        ],
+        "mimeType": "application/x-mate-archive",
+        "exportedType": {
+          "identifier": "com.martinimultimedia.mate.archive",
+          "conformsTo": [
+            "public.data",
+            "public.zip-archive"
+          ]
+        },
+        "name": "Mate archive",
+        "description": "Mate archive",
+        "role": "Editor",
+        "rank": "Default"
+      },
+      {
+        "ext": [
+          "goodnotes"
+        ],
+        "mimeType": "application/x-goodnotes",
+        "name": "GoodNotes file",
+        "description": "GoodNotes file",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "note"
+        ],
+        "mimeType": "application/x-notability",
+        "name": "Notability file",
+        "description": "Notability file",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "one",
+          "onepkg"
+        ],
+        "mimeType": "application/onenote",
+        "name": "OneNote file",
+        "description": "OneNote file",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "freenotes",
+          "freenotesv2",
+          "freebackup"
+        ],
+        "mimeType": "application/x-freenotes",
+        "name": "Freenotes file",
+        "description": "Freenotes file",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "sdocx"
+        ],
+        "mimeType": "application/x-samsung-notes",
+        "name": "Samsung Notes file",
+        "description": "Samsung Notes file",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ]
   }
 }

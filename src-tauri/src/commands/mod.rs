@@ -17,6 +17,7 @@ pub mod notebook;
 pub mod open_files;
 pub mod pdf;
 pub mod pdf_folder;
+pub mod pdf_zip;
 pub mod platform;
 pub mod recall;
 pub mod recognition;
