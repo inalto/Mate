@@ -65,7 +65,7 @@ export default function LibrarySelectionBar() {
 
   return (
     <>
-      <div className="selection-bar" role="toolbar" aria-label={t("library.select.bar")}>
+      <div className="library-selection-bar" role="toolbar" aria-label={t("library.select.bar")}>
         <span className="selection-count" role="status">{t("library.select.count", { count })}</span>
         <button type="button" className="btn" disabled={total === 0 || count === total} onClick={selectAll}>
           {t("library.select.all")}

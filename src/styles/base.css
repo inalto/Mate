@@ -2501,7 +2501,7 @@ html.mobile .sb-resize {
   outline-offset: 2px;
 }
 
-.selection-bar {
+.library-selection-bar {
   position: sticky;
   bottom: var(--space-3);
   z-index: 20;
