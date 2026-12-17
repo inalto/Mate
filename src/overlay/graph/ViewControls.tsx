@@ -69,6 +69,17 @@ export default function ViewControls({ data, kind, update }: Props) {
         <input type="checkbox" aria-label={t("graph.editor.grid")} checked={data.grid} onChange={(e) => update((d) => ({ ...d, grid: e.target.checked }))} />
         {t("graph.editor.grid")}
       </label>
+      <label className="graph-grid-toggle">
+        <input
+          type="checkbox"
+          aria-label={t("graph.editor.showFormulas")}
+          checked={data.showFormulas === true}
+          onChange={(e) =>
+            update(({ showFormulas: _drop, ...d }) => (e.target.checked ? { ...d, showFormulas: true } : d))
+          }
+        />
+        {t("graph.editor.showFormulas")}
+      </label>
     </div>
   );
 }

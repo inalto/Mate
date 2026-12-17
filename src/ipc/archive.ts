@@ -21,6 +21,7 @@ export const importUnitArchive = (): Promise<ImportReport | null> => invoke("imp
 
 /** What a bulk export wrote: the destination, how many archives, and the books that failed. */
 export interface BulkExportReport {
+  /** The directory written to (desktop), or the name of the shared `.zip` (mobile). */
   dir: string;
   written: number;
   failed: { title: string; error: string }[];
@@ -28,7 +29,8 @@ export interface BulkExportReport {
 
 /**
  * Export the books `unitIds` and every book of the folders `folderIds` (subfolders mirrored) as
- * `.mate` files into a directory picked in a dialog (desktop). `null` if cancelled.
+ * `.mate` files into a directory picked in a dialog (desktop), or into one `.zip` handed to the
+ * share sheet (mobile). `null` if cancelled. Rejects when no book could be written on mobile.
  */
 export const exportUnitsToFolder = (unitIds: string[], folderIds: string[]): Promise<BulkExportReport | null> =>
   invoke("export_units_to_folder", { unitIds, folderIds });

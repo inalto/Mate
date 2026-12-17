@@ -1,4 +1,4 @@
-import { FilePdf, FilePlus, Notebook } from "@phosphor-icons/react";
+import { FilePdf, FilePlus, Folder, Notebook } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useChromeStore } from "../stores/chrome";
 import { useTranslation } from "react-i18next";
@@ -59,6 +59,7 @@ export default function Home() {
   const recentPages = store.recentPages(6);
   const recentBooks = store.unitsByRecent().slice(0, 6);
   const favourites = store.favouritePages();
+  const folders = store.childFolders(null);
 
   return (
     <div className="screen">
@@ -99,6 +100,27 @@ export default function Home() {
           {t("home.importPdf")}
         </button>
       </div>
+
+      {folders.length > 0 && (
+        <section>
+          <h2 className="section-title">{t("library.folders")}</h2>
+          <div className="grid">
+            {folders.map((f) => (
+              <div key={f.id} className="book-card folder-card">
+                <button
+                  type="button"
+                  className="folder-cover"
+                  aria-label={t("library.openFolder", { title: f.title })}
+                  onClick={() => navigate(`/library?folder=${encodeURIComponent(f.id)}`)}
+                >
+                  <Folder size={56} weight="duotone" aria-hidden />
+                </button>
+                <div className="book-title">{f.title}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <h2 className="section-title">{t("palette.sections.recent")}</h2>

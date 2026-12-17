@@ -1,7 +1,8 @@
-import { Plus } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { ArrowUp, Plus } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
 import { useChromeStore } from "../stores/chrome";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 import type { Unit } from "../model/types";
 import { useLibraryStore, type LibraryItem } from "../stores/library";
 import { useNotebookStore } from "../stores/notebook";
@@ -19,8 +20,21 @@ export default function FolderView({ query }: { query: string }) {
   const { t } = useTranslation();
   useNotebookStore((s) => s.tree); // subscribe: the selectors below read the same tree
   const store = useNotebookStore.getState();
-  const openId = useLibraryStore((s) => s.openFolderId);
-  const setOpenId = useLibraryStore.getState().setOpenFolder;
+  const loaded = useNotebookStore((s) => s.loaded);
+  const busy = useLibraryStore((s) => s.busy);
+  // The open folder lives in the URL (`?folder=<id>`), so back/forward walk the folder levels.
+  const [params, setParams] = useSearchParams();
+  const urlId = params.get("folder");
+  // While a bulk action runs the view stays on the folder it started in, whatever history does.
+  const heldId = useLibraryStore((s) => s.openFolderId);
+  const openId = busy ? heldId : urlId;
+  const setOpenId = (id: string | null) => {
+    if (useLibraryStore.getState().busy || id === openId) return; // nothing changes during a bulk action
+    const next = new URLSearchParams(params);
+    if (id) next.set("folder", id);
+    else next.delete("folder");
+    setParams(next); // pushes a history entry
+  };
   const [newFolder, setNewFolder] = useState<string | null>(null);
 
   // A folder that left the tree (trashed in another window, say) falls back to the root.
@@ -30,6 +44,37 @@ export default function FolderView({ query }: { query: string }) {
   const needle = query.trim().toLowerCase();
   const books = store.unitsInFolder(current).filter((u: Unit) => u.title.toLowerCase().includes(needle));
   const shown = path.slice(-CRUMB_LEVELS);
+  const parentId = path.length > 1 ? path[path.length - 2].id : null;
+
+  // Keep the store (read by the selection bar and the import destination) in step with the URL.
+  // Back/Forward during a bulk action: when it ends, the URL returns (replace) to the folder the
+  // action ran in, so the selection bar and its report stay visible where the user acted.
+  const heldRef = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (busy) {
+      if (heldRef.current === undefined) heldRef.current = useLibraryStore.getState().openFolderId;
+      return;
+    }
+    const held = heldRef.current;
+    heldRef.current = undefined;
+    if (held !== undefined && urlId !== held) {
+      const next = new URLSearchParams(params);
+      if (held) next.set("folder", held);
+      else next.delete("folder");
+      setParams(next, { replace: true });
+      return;
+    }
+    useLibraryStore.getState().setOpenFolder(current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, busy, urlId]);
+  // A folder id that no longer exists falls back to the root, replacing the entry.
+  useEffect(() => {
+    if (!loaded || !openId || path.length > 0 || busy) return;
+    const next = new URLSearchParams(params);
+    next.delete("folder");
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, openId, path.length, busy]);
 
   // The selection works on what is shown, folders first.
   const items: LibraryItem[] = [
@@ -50,6 +95,17 @@ export default function FolderView({ query }: { query: string }) {
   return (
     <>
       <div className="screen-header folder-header">
+        {current !== null && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t("library.up")}
+            title={t("library.up")}
+            onClick={() => setOpenId(parentId)}
+          >
+            <ArrowUp size={18} />
+          </button>
+        )}
         <nav className="breadcrumb" aria-label={t("library.breadcrumb")}>
           <ol>
             <li>

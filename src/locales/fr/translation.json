@@ -928,6 +928,7 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
+    "up": "Remonter d'un niveau",
     "recall": "Révision",
     "importFolder": "Importer un dossier…",
     "select": {
@@ -1587,6 +1588,7 @@
       "yMin": "y min",
       "yMax": "y max",
       "grid": "Quadrillage",
+      "showFormulas": "Afficher la formule",
       "aspect": {
         "label": "Proportions",
         "free": "Garder le cadre",

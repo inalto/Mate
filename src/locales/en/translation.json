@@ -925,6 +925,7 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
+    "up": "Up one level",
     "recall": "Recall",
     "importFolder": "Import folder…",
     "select": {
@@ -1584,6 +1585,7 @@
       "yMin": "y min",
       "yMax": "y max",
       "grid": "Grid",
+      "showFormulas": "Show formula",
       "aspect": {
         "label": "Proportions",
         "free": "Keep the box",
