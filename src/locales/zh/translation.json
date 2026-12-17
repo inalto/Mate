@@ -925,6 +925,7 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
+    "up": "上一级",
     "recall": "回忆",
     "importFolder": "导入文件夹…",
     "select": {
@@ -1566,6 +1567,7 @@
       "yMin": "y 最小值",
       "yMax": "y 最大值",
       "grid": "网格",
+      "showFormulas": "显示公式",
       "aspect": {
         "label": "比例",
         "free": "保持方框",

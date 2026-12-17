@@ -1,10 +1,10 @@
 // The bar shown while books and folders are being selected in the Library: how many are selected,
-// Select all, and the bulk actions (Move to…, Export…, Delete) with their dialogs.
+// Select all, and the bulk actions (Move to…, Export…, Delete) with their dialogs. Export writes
+// one .mate per book into a picked folder on desktop, and one shared .zip of them on mobile.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { exportUnitsToFolder, type BulkExportReport } from "../ipc/archive";
 import { bulkMove, bulkTrash, commonParent, deleteCounts, moveDisabledIds } from "../library/bulk";
-import { isMobile } from "../platform";
 import { useLibraryStore } from "../stores/library";
 import ConfirmDialog from "./ConfirmDialog";
 import MoveToFolderDialog from "./MoveToFolderDialog";
@@ -74,11 +74,9 @@ export default function LibrarySelectionBar() {
         <button type="button" className="btn" disabled={none || busy} onClick={() => setMoving(true)}>
           {t("library.moveTo")}
         </button>
-        {!isMobile() && (
-          <button type="button" className="btn" disabled={none || busy} onClick={() => void exportAll()}>
-            {t("library.select.export")}
-          </button>
-        )}
+        <button type="button" className="btn" disabled={none || busy} onClick={() => void exportAll()}>
+          {t("library.select.export")}
+        </button>
         <button type="button" className="btn" disabled={none || busy} onClick={() => setDeleting(true)}>
           {t("common.delete")}
         </button>

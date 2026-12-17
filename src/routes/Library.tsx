@@ -2,6 +2,7 @@ import { Plus } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useChromeStore } from "../stores/chrome";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 import BookCard from "../components/BookCard";
 import { importUnitArchive } from "../ipc/archive";
 import type { Unit } from "../model/types";
@@ -20,9 +21,25 @@ export default function Library() {
   const { t } = useTranslation();
   const tree = useNotebookStore((s) => s.tree);
   const libraryView = useSettingsStore((s) => s.settings.libraryView);
-  const view: View = libraryView === "az" || libraryView === "shelves" ? libraryView : "recent";
+  // A `?folder=` in the URL means the Folders view (Home links straight into a folder).
+  const [params, setParams] = useSearchParams();
+  const folderParam = params.get("folder") !== null;
+  const view: View = folderParam
+    ? "shelves"
+    : libraryView === "az" || libraryView === "shelves" ? libraryView : "recent";
+  // Persist the switch when the param appears only: router updates are deferred, so a hand-picked
+  // view must not be overridden while the param is still on its way out.
+  useEffect(() => {
+    const st = useSettingsStore.getState();
+    if (folderParam && st.settings.libraryView !== "shelves") void st.update({ libraryView: "shelves" });
+  }, [folderParam]);
   const setView = (v: View) => {
     useLibraryStore.getState().clear(); // a selection belongs to the view it was made in
+    if (v !== "shelves" && folderParam) {
+      const next = new URLSearchParams(params);
+      next.delete("folder"); // the URL and the view never disagree
+      setParams(next, { replace: true });
+    }
     void useSettingsStore.getState().update({ libraryView: v });
   };
   const selecting = useLibraryStore((s) => s.selecting);

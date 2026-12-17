@@ -15,6 +15,7 @@ import type { GraphData } from "./data";
 import { parseExpressionSync, type Pending, type ParseResult } from "./expressions";
 import { parsePieces, pieceEnds, runsOf, samplePieces, type PiecewiseFn } from "./pieces";
 import { sampleCurve, sampleImplicit, sampleParametric, type Point2 } from "./sample";
+import { legendOf, type Legend } from "./legend";
 import { hasStudyItems, studyOverlay } from "./studyScene";
 
 export type { Point2 };
@@ -55,6 +56,10 @@ export interface PlotScene {
   w: number;
   h: number;
   colors: PlotColors;
+  /** Font size (px) of the tick labels and of the legend. */
+  fontSize: number;
+  /** Formula legend (top-left), or null when off, empty or the box is too small. */
+  legend: Legend | null;
   /** The two axes, then the tick marks. */
   axes: Line[];
   grid: Line[];
@@ -101,9 +106,27 @@ const COLORS: Record<ThemeName, PlotColors> = {
 
 export const plotColors = (theme: ThemeName): PlotColors => COLORS[theme] ?? COLORS.light;
 
-/** Smallest 1-2-5 step giving at most MAX_TICKS ticks over `range` (positive). */
-export function niceStep(range: number): number {
-  const raw = Math.abs(range) / (MAX_TICKS - 1);
+/** Tick-label font size (px): 11 from 200 px of the box's smaller side, down to 8 at 100 px. */
+export const FONT_MAX = 11;
+export const FONT_MIN = 8;
+export function tickFontSize(w: number, h: number): number {
+  const t = (Math.min(w, h) - 100) / 100;
+  return FONT_MIN + (FONT_MAX - FONT_MIN) * Math.min(1, Math.max(0, t));
+}
+
+/**
+ * Most ticks an axis of `px` pixels takes with at least `spacing` px between them (2..MAX_TICKS).
+ * With 26 / 20 px, 11 ticks stay down to 260 px wide / 200 px tall: only small graphs thin out.
+ */
+export const X_TICK_SPACING = 26;
+export const Y_TICK_SPACING = 20;
+export function maxTicksFor(px: number, spacing: number): number {
+  return Math.min(MAX_TICKS, Math.max(2, Math.floor(px / spacing) + 1));
+}
+
+/** Smallest 1-2-5 step giving at most `maxTicks` ticks over `range` (positive). */
+export function niceStep(range: number, maxTicks: number = MAX_TICKS): number {
+  const raw = Math.abs(range) / (Math.min(MAX_TICKS, Math.max(2, maxTicks)) - 1);
   if (!Number.isFinite(raw) || raw <= 0) return 1;
   const mag = 10 ** Math.floor(Math.log10(raw));
   for (const m of [1, 2, 5, 10]) {
@@ -213,10 +236,16 @@ export function buildPlotScene(data: GraphData, box: { w: number; h: number }, t
   const ticks: Tick[] = [];
   const labels: Text[] = [];
 
-  const xStep = niceStep(xRange);
-  const yStep = niceStep(yRange);
-  const labelsBelow = ay <= h - 16;
-  const labelsLeft = ax >= 28;
+  let xStep = niceStep(xRange, maxTicksFor(w, X_TICK_SPACING));
+  let yStep = niceStep(yRange, maxTicksFor(h, Y_TICK_SPACING));
+  // Axes drawn at (nearly) the same scale share the larger step: a square grid of labels.
+  const ppx = w / xRange;
+  const ppy = h / yRange;
+  if (Math.abs(ppx - ppy) <= 0.05 * Math.max(ppx, ppy)) xStep = yStep = Math.max(xStep, yStep);
+  const fontSize = tickFontSize(w, h);
+  const k = fontSize / FONT_MAX; // label offsets are tuned for the full-size font
+  const labelsBelow = ay <= h - 16 * k;
+  const labelsLeft = ax >= 28 * k;
   const originShown = sx(0) >= 0 && sx(0) <= w && sy(0) >= 0 && sy(0) <= h;
 
   for (const v of tickValues(xMin, xMax, xStep)) {
@@ -225,8 +254,8 @@ export function buildPlotScene(data: GraphData, box: { w: number; h: number }, t
     if (data.grid) grid.push({ a: { x, y: 0 }, b: { x, y: h } });
     axes.push({ a: { x, y: clamp(ay - TICK_LEN / 2, 0, h) }, b: { x, y: clamp(ay + TICK_LEN / 2, 0, h) } });
     if (v === 0 && originShown) continue;
-    const align = x < 12 ? "left" : x > w - 12 ? "right" : "center";
-    labels.push({ x, y: labelsBelow ? clamp(ay + 4, 0, h) : clamp(ay - 4, 0, h), text: formatTick(v, xStep), align, baseline: labelsBelow ? "top" : "bottom" });
+    const align = x < 12 * k ? "left" : x > w - 12 * k ? "right" : "center";
+    labels.push({ x, y: labelsBelow ? clamp(ay + 4 * k, 0, h) : clamp(ay - 4 * k, 0, h), text: formatTick(v, xStep), align, baseline: labelsBelow ? "top" : "bottom" });
   }
   for (const v of tickValues(yMin, yMax, yStep)) {
     const y = clamp(sy(v), 0, h);
@@ -234,10 +263,10 @@ export function buildPlotScene(data: GraphData, box: { w: number; h: number }, t
     if (data.grid) grid.push({ a: { x: 0, y }, b: { x: w, y } });
     axes.push({ a: { x: clamp(ax - TICK_LEN / 2, 0, w), y }, b: { x: clamp(ax + TICK_LEN / 2, 0, w), y } });
     if (v === 0 && originShown) continue;
-    const baseline = y < 8 ? "top" : y > h - 8 ? "bottom" : "middle";
-    labels.push({ x: labelsLeft ? clamp(ax - 4, 0, w) : clamp(ax + 4, 0, w), y, text: formatTick(v, yStep), align: labelsLeft ? "right" : "left", baseline });
+    const baseline = y < 8 * k ? "top" : y > h - 8 * k ? "bottom" : "middle";
+    labels.push({ x: labelsLeft ? clamp(ax - 4 * k, 0, w) : clamp(ax + 4 * k, 0, w), y, text: formatTick(v, yStep), align: labelsLeft ? "right" : "left", baseline });
   }
-  if (originShown) labels.push({ x: clamp(ax - 4, 0, w), y: clamp(ay + 4, 0, h), text: "0", align: "right", baseline: "top" });
+  if (originShown) labels.push({ x: clamp(ax - 4 * k, 0, w), y: clamp(ay + 4 * k, 0, h), text: "0", align: "right", baseline: "top" });
 
   const curves: PlotScene["curves"] = [];
   const fills: PlotScene["fills"] = [];
@@ -330,5 +359,5 @@ export function buildPlotScene(data: GraphData, box: { w: number; h: number }, t
   }
   if (pending) labels.push({ x: Math.min(6, w), y: Math.min(6, h), text: i18n.t("common.loading"), align: "left", baseline: "top" });
 
-  return { w, h, colors: plotColors(theme), axes, grid, ticks, curves, fills, guides, markers, labels, warnings, pending };
+  return { w, h, colors: plotColors(theme), fontSize, axes, grid, ticks, curves, fills, guides, markers, labels, legend: pending ? null : legendOf(data, w, h, fontSize, theme), warnings, pending };
 }

@@ -16,7 +16,9 @@ import { rotatedSvg } from "./boxDraw";
 import { boxSnapshots } from "./boxSnapshot";
 import { registerRenderer } from "./registry";
 
-export const GRAPH_FONT = `11px ${FONT_STACKS.mono}`;
+/** The plot font at `size` px (the scene's tick-label size). */
+export const graphFont = (size: number): string => `${size}px ${FONT_STACKS.mono}`;
+const LEGEND_BG_OPACITY = 0.85;
 const GRID_WIDTH = 1;
 const AXIS_WIDTH = 1.25;
 const CURVE_WIDTH = 2;
@@ -125,12 +127,25 @@ export function drawPlotScene(ctx: CanvasRenderingContext2D, scene: PlotScene): 
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
-  ctx.font = GRAPH_FONT;
+  ctx.font = graphFont(scene.fontSize);
   ctx.fillStyle = colors.text;
   for (const t of scene.labels) {
     ctx.textAlign = CANVAS_ALIGN[t.align];
     ctx.textBaseline = CANVAS_BASELINE[t.baseline];
     ctx.fillText(t.text, t.x, t.y);
+  }
+  const lg = scene.legend;
+  if (lg) {
+    ctx.globalAlpha = LEGEND_BG_OPACITY;
+    ctx.fillStyle = colors.background;
+    ctx.fillRect(lg.x, lg.y, lg.w, lg.h);
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (const l of lg.lines) {
+      ctx.fillStyle = l.color;
+      ctx.fillText(l.text, l.x, l.y);
+    }
   }
   ctx.restore();
 }
@@ -158,8 +173,8 @@ const SVG_BASELINE = { top: "hanging", middle: "central", bottom: "text-after-ed
 const linesSvg = (lines: PlotScene["grid"], color: string, width: number): string =>
   lines.map((l) => `<line x1="${n(l.a.x)}" y1="${n(l.a.y)}" x2="${n(l.b.x)}" y2="${n(l.b.y)}" stroke="${esc(color)}" stroke-width="${n(width)}"/>`).join("");
 
-const textSvg = (t: Text, color: string): string =>
-  `<text x="${n(t.x)}" y="${n(t.y)}" fill="${esc(color)}" font-family="${esc(FONT_STACKS.mono)}" font-size="11" text-anchor="${SVG_ANCHOR[t.align]}" dominant-baseline="${SVG_BASELINE[t.baseline]}">${esc(t.text)}</text>`;
+const textSvg = (t: Text, color: string, size: number): string =>
+  `<text x="${n(t.x)}" y="${n(t.y)}" fill="${esc(color)}" font-family="${esc(FONT_STACKS.mono)}" font-size="${n(size)}" text-anchor="${SVG_ANCHOR[t.align]}" dominant-baseline="${SVG_BASELINE[t.baseline]}">${esc(t.text)}</text>`;
 
 const pointsSvg = (pts: PlotScene["curves"][number]["polyline"]): string => pts.map((p) => `${n(p.x)},${n(p.y)}`).join(" ");
 
@@ -189,7 +204,11 @@ export function plotSceneSvg(scene: PlotScene): string {
           `<circle cx="${n(m.x)}" cy="${n(m.y)}" r="${MARKER_RADIUS}" fill="${esc(m.filled ? m.color : colors.background)}" stroke="${esc(m.color)}" stroke-width="1.5"/>`,
       )
       .join("") +
-    scene.labels.map((t) => textSvg(t, colors.text)).join("")
+    scene.labels.map((t) => textSvg(t, colors.text, scene.fontSize)).join("") +
+    (scene.legend
+      ? `<rect x="${n(scene.legend.x)}" y="${n(scene.legend.y)}" width="${n(scene.legend.w)}" height="${n(scene.legend.h)}" fill="${esc(colors.background)}" fill-opacity="${LEGEND_BG_OPACITY}"/>` +
+        scene.legend.lines.map((l) => textSvg({ x: l.x, y: l.y, text: l.text, align: "left", baseline: "middle" }, l.color, scene.fontSize)).join("")
+      : "")
   );
 }
 

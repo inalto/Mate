@@ -928,6 +928,7 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
+    "up": "Subir um nível",
     "recall": "Revisão",
     "importFolder": "Importar pasta…",
     "select": {
@@ -1587,6 +1588,7 @@
       "yMin": "y mín",
       "yMax": "y máx",
       "grid": "Grade",
+      "showFormulas": "Mostrar fórmula",
       "aspect": {
         "label": "Proporções",
         "free": "Manter a caixa",

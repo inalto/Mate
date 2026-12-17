@@ -173,12 +173,30 @@ describe("Library selection", () => {
     expect((vi.mocked(ipc.upsertUnit).mock.calls[0][0] as Unit).bookshelfId).toBe("p");
   });
 
-  it("export_is_hidden_on_mobile", () => {
+  it("export_on_mobile_shares_one_zip_and_shows_the_report", async () => {
     setPlatformForTests(true);
+    vi.mocked(exportUnitsToFolder).mockResolvedValue({ dir: "maths.zip", written: 2, failed: [] });
     renderLibrary();
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
-    expect(within(bar()).queryByRole("button", { name: "Export…" })).toBeNull();
-    expect(within(bar()).getByRole("button", { name: "Delete" })).toBeTruthy();
+    fireEvent.click(within(bar()).getByRole("button", { name: "Select all" }));
+    fireEvent.click(within(bar()).getByRole("button", { name: "Export…" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Export finished" });
+    expect(exportUnitsToFolder).toHaveBeenCalledTimes(1);
+    expect(dialog.textContent).toContain("2 books exported to maths.zip.");
+    expect(dialog.textContent).not.toContain("Not exported:");
+  });
+
+  it("a_mobile_export_that_writes_nothing_keeps_the_selection_and_says_why", async () => {
+    setPlatformForTests(true);
+    vi.mocked(exportUnitsToFolder).mockRejectedValue("None of the selected books could be exported: Alpha (disk full)");
+    renderLibrary();
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    fireEvent.click(cover("Alpha"));
+    fireEvent.click(within(bar()).getByRole("button", { name: "Export…" }));
+    await waitFor(() => expect(exportUnitsToFolder).toHaveBeenCalledWith(["u1"], []));
+    await waitFor(() => expect(lib().busy).toBe(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(lib().selection().units).toEqual(["u1"]);
   });
 
   it("export_shows_the_report", async () => {

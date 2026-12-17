@@ -925,6 +925,7 @@
     "folderActions": "Actions for folder {{title}}",
     "emptyFolder": "This folder is empty",
     "breadcrumb": "Folder path",
+    "up": "1つ上の階層へ",
     "recall": "想起",
     "importFolder": "フォルダを読み込む…",
     "select": {
@@ -1566,6 +1567,7 @@
       "yMin": "y 最小",
       "yMax": "y 最大",
       "grid": "方眼",
+      "showFormulas": "数式を表示",
       "aspect": {
         "label": "比率",
         "free": "枠を保つ",

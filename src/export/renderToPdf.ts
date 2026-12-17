@@ -640,11 +640,29 @@ function paintGraph(p: Painter, el: Element, theme: ThemeName): void {
       p.pdf.circle(mx, my, MARKER_RADIUS * p.k, "FD");
     }
     p.pdf.setFont("courier", "normal");
-    p.pdf.setFontSize(11 * p.k);
+    p.pdf.setFontSize(scene.fontSize * p.k);
     p.colour(scene.colors.text, "text");
     for (const t of scene.labels) {
       const [x, y] = p.pt(t.x, t.y);
       p.pdf.text(t.text, x, y, { align: t.align, baseline: t.baseline, angle: rotDeg ? -rotDeg : undefined });
+    }
+    if (scene.legend) {
+      p.colour(scene.colors.background, "fill", 0.85);
+      p.polyline(
+        [
+          { x: scene.legend.x, y: scene.legend.y },
+          { x: scene.legend.x + scene.legend.asciiW, y: scene.legend.y },
+          { x: scene.legend.x + scene.legend.asciiW, y: scene.legend.y + scene.legend.h },
+          { x: scene.legend.x, y: scene.legend.y + scene.legend.h },
+        ],
+        true,
+      );
+      p.pdf.fill();
+      for (const l of scene.legend.lines) {
+        p.colour(l.color, "text");
+        const [x, y] = p.pt(l.x, l.y);
+        p.pdf.text(latin1(l.ascii), x, y, { align: "left", baseline: "middle", angle: rotDeg ? -rotDeg : undefined });
+      }
     }
   });
 }

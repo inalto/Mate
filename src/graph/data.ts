@@ -66,6 +66,8 @@ export interface GraphData {
    * use different scales; "equal" reshapes the box after the view, so one unit is as long on both.
    */
   aspect?: GraphAspect;
+  /** Draw a legend with each visible function's formula (absent = off; older app versions ignore it). */
+  showFormulas?: boolean;
 }
 
 export type GraphAspect = "free" | "equal";
@@ -230,6 +232,7 @@ export function graphDataOf(el: Pick<Element, "content">): GraphData {
     domain: validDomain(g.domain),
     grid: g.grid !== false,
     ...(g.aspect === "equal" ? { aspect: "equal" as const } : {}),
+    ...(g.showFormulas === true ? { showFormulas: true } : {}),
   };
 }
 

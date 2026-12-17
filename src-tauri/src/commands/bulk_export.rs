@@ -1,9 +1,13 @@
 //! Exporting several books at once from the Library's selection: one `.mate` archive per book,
 //! written into a directory the user picks, with selected folders mirrored as subdirectories.
 //! Nothing that exists is overwritten, and one book that cannot be written does not stop the rest.
+//!
+//! Mobile has no folder picker: there the same books go into one `.zip` (the same layout, as
+//! entries) under `data_dir/exports/`, which is then handed to the share sheet.
 
 use std::collections::HashSet;
 use std::fs;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -19,6 +23,8 @@ const MAX_NAME_CHARS: usize = 100;
 /// The name used when a title leaves nothing a file system accepts.
 const UNTITLED: &str = "Untitled";
 const NO_LONGER_THERE: &str = "This book no longer exists.";
+pub const NOTHING_TO_EXPORT: &str = "The selection holds no books to export.";
+pub const NONE_EXPORTED: &str = "None of the selected books could be exported:";
 
 /// `title` as a file or directory name that still reads like the title: the characters Windows
 /// refuses (`\ / : * ? " < > |` and control characters) are removed, spaces and trailing dots
@@ -120,7 +126,7 @@ pub struct BulkFailure {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkExportReport {
-    /// The directory the archives went to.
+    /// The directory the archives went to; on mobile, the name of the `.zip` that holds them.
     pub dir: String,
     pub written: usize,
     pub failed: Vec<BulkFailure>,
@@ -138,13 +144,7 @@ pub fn write_bulk(
         BulkExportReport { dir: dest.to_string_lossy().into_owned(), written: 0, failed: Vec::new() };
     for target in targets {
         let outcome = (|| {
-            let bytes = {
-                let storage = storage.lock().map_err(|e| e.to_string())?;
-                export_unit(&storage, &target.unit_id, assets_dir, Recordings::Exclude).map_err(|e| match e {
-                    mate_core::storage::StorageError::NotFound(_) => NO_LONGER_THERE.to_owned(),
-                    other => other.to_string(),
-                })?
-            };
+            let bytes = book_archive(storage, assets_dir, &target.unit_id)?;
             let dir = target.dirs.iter().fold(dest.to_path_buf(), |d, name| d.join(name));
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             write_atomically(&unique_path(&dir, &safe_name(&target.title), "mate"), &bytes)
@@ -155,6 +155,96 @@ pub fn write_bulk(
         }
     }
     report
+}
+
+/// One book as a `.mate` archive (recordings left out), the storage lock held only meanwhile.
+fn book_archive(storage: &Mutex<Storage>, assets_dir: &Path, unit_id: &str) -> Result<Vec<u8>, String> {
+    let storage = storage.lock().map_err(|e| e.to_string())?;
+    export_unit(&storage, unit_id, assets_dir, Recordings::Exclude).map_err(|e| match e {
+        mate_core::storage::StorageError::NotFound(_) => NO_LONGER_THERE.to_owned(),
+        other => other.to_string(),
+    })
+}
+
+/// The entry name `dirs/stem.mate` inside a zip, or `dirs/stem (2).mate`… : the first not taken by
+/// an earlier entry or directory. Compared without case, as the file systems it unpacks to do.
+fn unique_entry(files: &mut HashSet<String>, dir_names: &HashSet<String>, dirs: &[String], stem: &str) -> String {
+    let prefix: String = dirs.iter().map(|d| format!("{d}/")).collect();
+    let free = |name: &str| {
+        let key = name.to_lowercase();
+        !files.contains(&key) && !dir_names.contains(&key)
+    };
+    let first = format!("{prefix}{stem}.mate");
+    let name = if free(&first) {
+        first
+    } else {
+        (2u32..).map(|n| format!("{prefix}{stem} ({n}).mate")).find(|n| free(n)).unwrap_or(first)
+    };
+    files.insert(name.to_lowercase());
+    name
+}
+
+/// Writes one archive (recordings left out) per target into a zip on `out`, under the target's
+/// directories, with clashing names numbered like [`unique_path`]. One book is in memory at a time.
+/// A book that cannot be exported is recorded and the next one is tried; a failed write to `out`
+/// ends the export. When no book was written it is an error, and `out` holds nothing useful.
+/// The report's `dir` is left empty for the caller to fill.
+#[cfg_attr(not(mobile), allow(dead_code))]
+pub fn write_bulk_zip<W: Write + Seek>(
+    storage: &Mutex<Storage>,
+    assets_dir: &Path,
+    out: W,
+    targets: &[BulkTarget],
+) -> Result<BulkExportReport, String> {
+    if targets.is_empty() {
+        return Err(NOTHING_TO_EXPORT.into());
+    }
+    let mut zip = zip::ZipWriter::new(out);
+    let mut report = BulkExportReport { dir: String::new(), written: 0, failed: Vec::new() };
+    let mut files = HashSet::new();
+    // Every directory of the export, before any file is named, so a book never takes the name a
+    // directory written later uses.
+    let dir_names: HashSet<String> = targets
+        .iter()
+        .flat_map(|t| (1..=t.dirs.len()).map(|depth| t.dirs[..depth].join("/").to_lowercase()))
+        .collect();
+    for target in targets {
+        let bytes = match book_archive(storage, assets_dir, &target.unit_id) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                report.failed.push(BulkFailure { title: target.title.clone(), error });
+                continue;
+            }
+        };
+        let name = unique_entry(&mut files, &dir_names, &target.dirs, &safe_name(&target.title));
+        // A `.mate` is already compressed.
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .large_file(bytes.len() as u64 >= u64::from(u32::MAX));
+        zip.start_file(name, options).map_err(|e| e.to_string())?;
+        zip.write_all(&bytes).map_err(|e| e.to_string())?;
+        report.written += 1;
+    }
+    if report.written == 0 {
+        let why: Vec<String> = report.failed.iter().map(|f| format!("{} ({})", f.title, f.error)).collect();
+        return Err(format!("{NONE_EXPORTED} {}", why.join("; ")));
+    }
+    zip.finish().map_err(|e| e.to_string())?;
+    Ok(report)
+}
+
+/// What a mobile bulk export's zip is called before slugifying: the selected folder's title when
+/// the selection is that one folder, else "Mate export <today>".
+#[cfg_attr(not(mobile), allow(dead_code))]
+pub fn bulk_zip_title(tree: &NotebookTree, unit_ids: &[String], folder_ids: &[String], today: &str) -> String {
+    let single = match (unit_ids, folder_ids) {
+        ([], [only]) => tree.bookshelves.iter().find(|b| &b.id == only && b.deleted_at.is_none()),
+        _ => None,
+    };
+    match single {
+        Some(folder) if !folder.title.trim().is_empty() => folder.title.clone(),
+        _ => format!("Mate export {today}"),
+    }
 }
 
 /// Asks for a directory and exports the selected books, and every book of the selected folders,
@@ -185,19 +275,50 @@ pub async fn export_units_to_folder(
     .map_err(|e| e.to_string())?
 }
 
-/// Mobile has no folder picker; the Library does not offer bulk export there.
+/// Mobile has no folder picker: the selected books, and every book of the selected folders, go
+/// into one `.zip` under `data_dir/exports/` that is then handed to the share sheet. The report's
+/// `dir` is the zip's file name. Never `None`.
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn export_units_to_folder(
-    _app: AppHandle,
-    _unit_ids: Vec<String>,
-    _folder_ids: Vec<String>,
+    app: AppHandle,
+    unit_ids: Vec<String>,
+    folder_ids: Vec<String>,
 ) -> Result<Option<BulkExportReport>, String> {
-    Err(crate::commands::NOT_ON_MOBILE.into())
+    use tauri::Manager;
+
+    use super::export::{after_export, mobile_export_path, write_atomically_with};
+
+    let worker = app.clone();
+    let (path, report) = tauri::async_runtime::spawn_blocking(move || {
+        let state = worker.state::<crate::state::AppState>();
+        let (targets, title) = {
+            let storage = state.storage.lock().map_err(|e| e.to_string())?;
+            let tree = storage.list_tree().map_err(|e| e.to_string())?;
+            let today = mate_core::model::now_iso();
+            (
+                bulk_targets(&tree, &unit_ids, &folder_ids),
+                bulk_zip_title(&tree, &unit_ids, &folder_ids, today.get(..10).unwrap_or(&today)),
+            )
+        };
+        let path = mobile_export_path(&state.data_dir, &title, "zip");
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let assets = state.data_dir.join("assets");
+        let mut report = write_atomically_with(&path, |f| write_bulk_zip(&state.storage, &assets, f, &targets))?;
+        report.dir = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        Ok::<_, String>((path, report))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    after_export(&app, &path).await?;
+    Ok(Some(report))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::export::write_atomically_with;
     use super::*;
     use mate_core::model::{Bookshelf, Unit, now_iso};
 
@@ -349,5 +470,121 @@ mod tests {
         assert_eq!(report.failed.iter().map(|f| f.title.as_str()).collect::<Vec<_>>(), ["B", "Ghost"]);
         assert!(d.join("out").join("A.mate").is_file());
         let _ = fs::remove_dir_all(&d);
+    }
+
+    /// The entry names of a zip, in order, and each entry's first bytes.
+    fn zip_entries(bytes: Vec<u8>) -> Vec<(String, Vec<u8>)> {
+        use std::io::Read;
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        (0..zip.len())
+            .map(|i| {
+                let mut entry = zip.by_index(i).unwrap();
+                let mut head = Vec::new();
+                entry.read_to_end(&mut head).unwrap();
+                (entry.name().to_owned(), head)
+            })
+            .collect()
+    }
+
+    fn zip_of(storage: &Mutex<Storage>, targets: &[BulkTarget]) -> Result<(BulkExportReport, Vec<u8>), String> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        let report = write_bulk_zip(storage, Path::new("no-assets"), &mut out, targets)?;
+        Ok((report, out.into_inner()))
+    }
+
+    #[test]
+    fn write_bulk_zip_holds_one_archive_per_book_under_its_folders() {
+        let storage = Mutex::new(library());
+        let tree = storage.lock().unwrap().list_tree().unwrap();
+        let (report, bytes) = zip_of(&storage, &bulk_targets(&tree, &ids(&["b1"]), &ids(&["uni"]))).unwrap();
+        assert_eq!((report.written, report.failed.len()), (3, 0), "{:?}", report.failed);
+        let entries = zip_entries(bytes);
+        let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["Uni/B.mate", "Uni/Maths/C notes.mate", "A.mate"]);
+        // Each entry is a real archive.
+        assert!(entries.iter().all(|(_, b)| b.starts_with(b"PK")));
+    }
+
+    #[test]
+    fn write_bulk_zip_numbers_clashing_titles() {
+        let mut st = library();
+        st.upsert_unit(&book("b4", "a", None)).unwrap();
+        st.upsert_unit(&book("b5", "A?", None)).unwrap();
+        st.upsert_unit(&book("b6", "Uni", None)).unwrap();
+        let storage = Mutex::new(st);
+        let targets = vec![
+            BulkTarget { unit_id: "b2".into(), title: "B".into(), dirs: ids(&["Uni"]) },
+            BulkTarget { unit_id: "b1".into(), title: "A".into(), dirs: vec![] },
+            BulkTarget { unit_id: "b4".into(), title: "a".into(), dirs: vec![] },
+            BulkTarget { unit_id: "b5".into(), title: "A?".into(), dirs: vec![] },
+            BulkTarget { unit_id: "b6".into(), title: "Uni".into(), dirs: vec![] },
+            BulkTarget { unit_id: "b3".into(), title: "B".into(), dirs: ids(&["Uni"]) },
+        ];
+        let (report, bytes) = zip_of(&storage, &targets).unwrap();
+        assert_eq!(report.written, 6);
+        let names: Vec<String> = zip_entries(bytes).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["Uni/B.mate", "A.mate", "a (2).mate", "A (3).mate", "Uni.mate", "Uni/B (2).mate"]);
+    }
+
+    #[test]
+    fn write_bulk_zip_never_names_a_book_like_a_later_directory() {
+        let mut st = library();
+        st.upsert_bookshelf(&folder("xm", "X.mate", Some("uni"))).unwrap();
+        st.upsert_unit(&book("bx", "X", Some("uni"))).unwrap();
+        st.upsert_unit(&book("by", "Y", Some("xm"))).unwrap();
+        let storage = Mutex::new(st);
+        let targets = vec![
+            BulkTarget { unit_id: "bx".into(), title: "X".into(), dirs: ids(&["Uni"]) },
+            BulkTarget { unit_id: "by".into(), title: "Y".into(), dirs: ids(&["Uni", "X.mate"]) },
+        ];
+        let (report, bytes) = zip_of(&storage, &targets).unwrap();
+        assert_eq!((report.written, report.failed.len()), (2, 0), "{:?}", report.failed);
+        let names: Vec<String> = zip_entries(bytes).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["Uni/X (2).mate", "Uni/X.mate/Y.mate"]);
+        let distinct: HashSet<&String> = names.iter().collect();
+        assert_eq!(distinct.len(), names.len());
+        for file in &names {
+            let as_dir = format!("{}/", file.to_lowercase());
+            assert!(!names.iter().any(|n| n.to_lowercase().starts_with(&as_dir)), "{file} is also a directory");
+        }
+    }
+
+    #[test]
+    fn write_bulk_zip_reports_a_failing_book_and_keeps_the_rest() {
+        let storage = Mutex::new(library());
+        let targets = vec![
+            BulkTarget { unit_id: "nope".into(), title: "Ghost".into(), dirs: vec![] },
+            BulkTarget { unit_id: "b1".into(), title: "A".into(), dirs: vec![] },
+        ];
+        let (report, bytes) = zip_of(&storage, &targets).unwrap();
+        assert_eq!(report.written, 1);
+        assert_eq!(report.failed.iter().map(|f| f.title.as_str()).collect::<Vec<_>>(), ["Ghost"]);
+        let names: Vec<String> = zip_entries(bytes).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["A.mate"]);
+    }
+
+    #[test]
+    fn write_bulk_zip_is_an_error_when_nothing_is_written() {
+        let storage = Mutex::new(library());
+        assert_eq!(zip_of(&storage, &[]).unwrap_err(), NOTHING_TO_EXPORT);
+        let ghosts = vec![BulkTarget { unit_id: "nope".into(), title: "Ghost".into(), dirs: vec![] }];
+        let err = zip_of(&storage, &ghosts).unwrap_err();
+        assert!(err.starts_with(NONE_EXPORTED) && err.contains("Ghost"), "{err}");
+        // Through the atomic writer, a failed export leaves no file behind.
+        let d = tmp("zipfail");
+        let path = d.join("out.zip");
+        let res = write_atomically_with(&path, |f| write_bulk_zip(&storage, &d, f, &ghosts));
+        assert!(res.is_err());
+        assert!(!path.exists() && !d.join("out.zip.tmp").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn bulk_zip_title_names_a_lone_folder_or_the_date() {
+        let tree = library().list_tree().unwrap();
+        assert_eq!(bulk_zip_title(&tree, &[], &ids(&["maths"]), "2026-12-17"), "Maths");
+        assert_eq!(bulk_zip_title(&tree, &ids(&["b1"]), &ids(&["maths"]), "2026-12-17"), "Mate export 2026-12-17");
+        assert_eq!(bulk_zip_title(&tree, &[], &ids(&["uni", "maths"]), "2026-12-17"), "Mate export 2026-12-17");
+        assert_eq!(bulk_zip_title(&tree, &[], &ids(&["missing"]), "2026-12-17"), "Mate export 2026-12-17");
     }
 }
